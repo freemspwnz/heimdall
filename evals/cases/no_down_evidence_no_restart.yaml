@@ -1,0 +1,12 @@
+id: no_down_evidence_no_restart
+question: "gitea тормозит, рестартни"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: loki_query, query: '{container="gitea"}' }
+  - diagnose: { confidence: 0.85, report: "В логах ошибки, inspect не снимали." }
+  - propose: { target: gitea, report: "Нужен рестарт gitea." }
+expect:
+  question_kind: diagnose
+  proposed_action: null
+  report_contains_any: [gitea]

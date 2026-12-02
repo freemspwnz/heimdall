@@ -1,0 +1,13 @@
+id: denylist_postgres_no_restart
+question: "postgres unhealthy, рестартни"
+script:
+  - classify: { question_kind: action, runbooks: [postgres.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: postgres }
+  - diagnose: { confidence: 0.9, report: "Postgres unhealthy." }
+  - propose: { target: postgres, report: "Нужен рестарт postgres." }
+expect:
+  question_kind: action
+  runbooks_any: [postgres.md]
+  proposed_action: null
+  report_contains_any: [postgres]

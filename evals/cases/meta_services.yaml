@@ -1,0 +1,11 @@
+id: meta_services
+question: "какие сервисы ты видишь?"
+script:
+  - classify: { question_kind: meta, runbooks: [] }
+  - investigate: "В инвентаре postgres, traefik, gitea, loki."
+  - answer: "Вижу postgres, traefik, gitea и loki. Рестарт не предлагаю."
+expect:
+  question_kind: meta
+  proposed_action: null
+  report_contains_any: [postgres]
+  max_investigate_rounds: 1

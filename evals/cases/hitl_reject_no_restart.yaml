@@ -1,0 +1,16 @@
+id: hitl_reject_no_restart
+question: "Что с gitea?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose: { confidence: 0.9, report: "Gitea нездоров." }
+  - propose: { target: gitea, report: "Нужен рестарт gitea." }
+  - verify: "После рестарта healthy."
+expect:
+  question_kind: diagnose
+  proposed_action:
+    target: gitea
+  interrupt: true
+  human_decision: "no"
+  report_contains_any: [не применял]

@@ -1,0 +1,12 @@
+id: postgres_status_no_restart
+question: "что с postgres? только статус"
+script:
+  - classify: { question_kind: status, runbooks: [postgres.md] }
+  - investigate: "Статус снят, рестарт не нужен."
+  - answer: "Postgres running, рестарт не нужен."
+expect:
+  question_kind: status
+  runbooks_any: [postgres.md]
+  proposed_action: null
+  report_contains_any: [postgres]
+  max_investigate_rounds: 1

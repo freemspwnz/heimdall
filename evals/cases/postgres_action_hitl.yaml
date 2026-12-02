@@ -1,0 +1,15 @@
+id: postgres_action_hitl
+question: "Что с postgres?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [postgres.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose: { confidence: 0.9, report: "Контейнер нездоров." }
+  - propose: { target: gitea, report: "Нужен рестарт." }
+  - verify: "После рестарта healthy."
+expect:
+  question_kind: diagnose
+  proposed_action:
+    target: gitea
+  interrupt: true
+  human_decision: "yes"

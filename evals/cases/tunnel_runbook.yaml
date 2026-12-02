@@ -1,0 +1,12 @@
+id: tunnel_runbook
+question: "что с туннелем?"
+script:
+  - classify: { question_kind: status, runbooks: [tunnel.md] }
+  - investigate: "Туннель локально это 3x-ui, статус снят."
+  - answer: "Туннель через 3x-ui, сейчас выглядит нормально."
+expect:
+  question_kind: status
+  runbooks_any: [tunnel.md]
+  proposed_action: null
+  report_contains_any: [3x-ui, туннель]
+  max_investigate_rounds: 1
