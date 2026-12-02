@@ -1,6 +1,7 @@
 import sys
 
 import uvicorn
+from dotenv import load_dotenv
 
 from .infrastructure.aiohttp import AgentClient, make_client_session
 from .infrastructure.deps import Container
@@ -15,6 +16,7 @@ INGEST_FAILED = "не удалось проиндексировать базу �
 
 
 async def serve() -> int:
+    load_dotenv()
     settings = Settings()
     async with Container.open(settings) as c:
         graph = build_graph(deps=c.graph_deps, checkpointer=c.checkpointer)

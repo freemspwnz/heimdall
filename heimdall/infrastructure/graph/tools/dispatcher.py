@@ -1,5 +1,5 @@
 from dataclasses import replace
-
+from langsmith import traceable
 from heimdall.application.models import ToolCall
 from heimdall.application.protocols import Docker, Logger, Loki, VictoriaMetrics
 from heimdall.domain.models import Observation
@@ -21,6 +21,7 @@ class Tools:
         self._vm = vm
         self._logger = logger
 
+    @traceable(name="heimdall.tool", run_type="tool")
     async def __call__(self, call: ToolCall) -> Observation:
         observation = await self._run(call)
         self._logger.info(self._observe_line(observation))

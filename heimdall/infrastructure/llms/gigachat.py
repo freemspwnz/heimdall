@@ -1,5 +1,5 @@
 import json
-
+from langsmith import traceable
 from heimdall.application.exceptions import ChatUnavailable
 from heimdall.application.models import ChatMessage, ChatResult, ToolSpec
 from heimdall.application.protocols import Logger
@@ -20,6 +20,7 @@ class GigaChatChatModel:
         self._logger = logger
         self._base_url = settings.gigachat_base_url.rstrip("/")
 
+    @traceable(name="gigachat.complete", run_type="llm")
     async def complete(
         self,
         messages: list[ChatMessage],
