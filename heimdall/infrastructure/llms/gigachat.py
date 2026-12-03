@@ -1,120 +1,162 @@
+from __future__ import annotations
+
 import json
-from langsmith import traceable
+from typing import Any
+
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.runnables import Runnable
+from langchain_gigachat import GigaChat
+
 from heimdall.application.exceptions import ChatUnavailable
-from heimdall.application.models import ChatMessage, ChatResult, ToolSpec
 from heimdall.application.protocols import Logger
 
-from ..aiohttp import GigaChatClient
 from ..settings import Settings
+
+_FULL_CONTENT_NODES = frozenset({"diagnose", "propose", "answer"})
 
 
 class GigaChatChatModel:
+    """Logged wrapper around langchain_gigachat.GigaChat (ainvoke / bind_tools)."""
+
+    def __init__(self, chat: GigaChat, logger: Logger) -> None:
+        self._chat = chat
+        self._logger = logger
+
+    @property
+    def model_name(self) -> str:
+        return str(self._chat.model or "")
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> _LoggedChat:
+        return _LoggedChat(
+            runnable=self._chat.bind_tools(tools, **kwargs),
+            logger=self._logger,
+            model=self.model_name,
+            tools=tools,
+        )
+
+    async def ainvoke(
+        self,
+        input: Any,
+        config: Any = None,
+        **kwargs: Any,
+    ) -> BaseMessage:
+        return await _LoggedChat(
+            runnable=self._chat,
+            logger=self._logger,
+            model=self.model_name,
+            tools=None,
+        ).ainvoke(input, config=config, **kwargs)
+
+
+class _LoggedChat:
     def __init__(
         self,
-        settings: Settings,
-        http: GigaChatClient,
-        logger: Logger,
-    ) -> None:
-        self._settings = settings
-        self._http = http
-        self._logger = logger
-        self._base_url = settings.gigachat_base_url.rstrip("/")
-
-    @traceable(name="gigachat.complete", run_type="llm")
-    async def complete(
-        self,
-        messages: list[ChatMessage],
-        tools: list[ToolSpec] | None = None,
         *,
-        node: str = "",
-    ) -> ChatResult:
-        tool_names = ",".join(spec.name for spec in tools) if tools else ""
-        roles = ",".join(message.role for message in messages)
+        runnable: Runnable[Any, Any],
+        logger: Logger,
+        model: str,
+        tools: Any,
+    ) -> None:
+        self._runnable = runnable
+        self._logger = logger
+        self._model = model
+        self._tools = tools
+
+    async def ainvoke(
+        self,
+        input: Any,
+        config: Any = None,
+        **kwargs: Any,
+    ) -> BaseMessage:
+        node = _node_from_config(config)
+        messages = _as_messages(input)
+        tool_names = _tool_names(self._tools)
         self._logger.info(
             "model request node={} model={} messages={} roles={} tools={}",
             node,
-            self._settings.gigachat_chat_model,
+            self._model,
             len(messages),
-            roles,
+            ",".join(message.type for message in messages),
             tool_names,
         )
-        body: dict[str, object] = {
-            "model": self._settings.gigachat_chat_model,
-            "messages": [self._message_payload(message) for message in messages],
-        }
-        if tools is not None:
-            body["functions"] = self._gigachat_functions(tools)
-            body["function_call"] = "auto"
-        url = f"{self._base_url}/chat/completions"
         try:
-            parsed = await self._http.post_json(url, body, ChatUnavailable)
-        except Exception:
-            self._logger.exception(
-                "model call failed model={}",
-                self._settings.gigachat_chat_model,
-            )
-            raise
-        result = self._parse_chat_result(parsed)
-        content = (result.content or "").replace("\n", " ")
-        if node not in {"diagnose", "propose", "answer"}:
+            result = await self._runnable.ainvoke(input, config=config, **kwargs)
+        except Exception as exc:
+            self._logger.exception("model call failed model={}", self._model)
+            raise ChatUnavailable(str(exc)) from exc
+
+        if not isinstance(result, AIMessage):
+            raise ChatUnavailable(f"unexpected chat result: {type(result)!r}")
+
+        content = _content_text(result)
+        if node not in _FULL_CONTENT_NODES:
             content = content[:160]
-        calls = ",".join(
-            f"{call.name}({json.dumps(call.arguments, ensure_ascii=False)})"
-            for call in result.tool_calls
-        )
+        calls = ""
+        if result.tool_calls:
+            calls = ",".join(
+                f"{call['name']}({
+                    json.dumps(call.get('args') or {}, ensure_ascii=False)
+                })"
+                for call in result.tool_calls
+            )
         self._logger.info(
             "model response tool_calls={} content={}",
             calls,
-            content,
+            content.replace("\n", " "),
         )
         return result
 
-    @staticmethod
-    def _gigachat_functions(tools: list[ToolSpec]) -> list[dict[str, object]]:
-        return [
-            {
-                "name": spec.name,
-                "description": spec.description,
-                "parameters": spec.parameters,
-            }
-            for spec in tools
-        ]
 
-    @staticmethod
-    def _message_payload(message: ChatMessage) -> dict[str, object]:
-        if message.role == "tool":
-            payload: dict[str, object] = {
-                "role": "function",
-                "content": json.dumps({"result": message.content}, ensure_ascii=False),
-            }
-            if message.name is not None:
-                payload["name"] = message.name
-            return payload
+def build_giga_chat(settings: Settings, logger: Logger) -> GigaChatChatModel:
+    chat = GigaChat(
+        base_url=settings.gigachat_base_url,
+        credentials=settings.gigachat_credentials,
+        scope=settings.gigachat_scope,
+        model=settings.gigachat_chat_model,
+        verify_ssl_certs=settings.gigachat_verify_ssl,
+    )
+    return GigaChatChatModel(chat, logger)
 
-        payload = {"role": message.role, "content": message.content}
-        if message.tool_calls:
-            call = message.tool_calls[0]  # GigaChat: one call per assistant turn
-            payload["function_call"] = {
-                "name": call.name,
-                "arguments": call.arguments,
-            }
-        return payload
 
-    def _parse_chat_result(self, payload: object) -> ChatResult:
-        if not isinstance(payload, dict):
-            return ChatResult()
-        choices = payload.get("choices")
-        if not isinstance(choices, list) or not choices:
-            return ChatResult()
-        first = choices[0]
-        if not isinstance(first, dict):
-            return ChatResult()
-        message = first.get("message")
-        if not isinstance(message, dict):
-            return ChatResult()
-        content_raw = message.get("content")
-        content = content_raw if isinstance(content_raw, str) else None
-        return ChatResult(
-            content=content,
-            tool_calls=self._http.parse_function_call(message.get("function_call")),
-        )
+def _node_from_config(config: Any) -> str:
+    if not isinstance(config, dict):
+        return ""
+    metadata = config.get("metadata")
+    if isinstance(metadata, dict):
+        node = metadata.get("node")
+        if isinstance(node, str) and node:
+            return node
+    tags = config.get("tags")
+    if isinstance(tags, list) and tags:
+        first = tags[0]
+        if isinstance(first, str):
+            return first
+    return ""
+
+
+def _as_messages(input: Any) -> list[BaseMessage]:
+    if isinstance(input, list):
+        return [item for item in input if isinstance(item, BaseMessage)]
+    if isinstance(input, BaseMessage):
+        return [input]
+    return []
+
+
+def _tool_names(tools: Any) -> str:
+    if tools is None:
+        return ""
+    if not isinstance(tools, list):
+        return ""
+    names: list[str] = []
+    for tool in tools:
+        name = getattr(tool, "name", None)
+        if isinstance(name, str) and name:
+            names.append(name)
+    return ",".join(names)
+
+
+def _content_text(message: BaseMessage) -> str:
+    content = message.content
+    if isinstance(content, str):
+        return content
+    return str(content or "")

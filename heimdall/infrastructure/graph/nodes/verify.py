@@ -1,6 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.language_models import BaseChatModel
-from heimdall.application.protocols import Docker
+
+from heimdall.application.protocols import ChatModel, Docker
 
 from ..prompts import VERIFY_SYSTEM
 from ..state import GraphState, StateUpdate
@@ -14,7 +14,7 @@ from .utils import (
 
 
 class verify:
-    def __init__(self, chat: BaseChatModel, docker: Docker) -> None:
+    def __init__(self, chat: ChatModel, docker: Docker) -> None:
         self._chat = chat
         self._docker = docker
 
@@ -32,7 +32,11 @@ class verify:
             ],
             config={"tags": ["verify"], "metadata": {"node": "verify"}},
         )
-        content = response.content if isinstance(response.content, str) else str(response.content or "")
+        content = (
+            response.content
+            if isinstance(response.content, str)
+            else str(response.content or "")
+        )
         report = _text(content) or _text(state.get("report"))
         return {
             "observations": observations,

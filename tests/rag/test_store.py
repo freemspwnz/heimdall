@@ -1,7 +1,7 @@
 import pytest
 from heimdall.domain.chunker import chunk_markdown
 from heimdall.domain.models import Chunk
-from heimdall.infrastructure.embedders import FakeEmbedder
+from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
 from heimdall.infrastructure.store import InMemoryVectorStore
 
 POSTGRES_QUERY = "Что с postgres?"  # noqa: RUF001
@@ -68,7 +68,7 @@ async def test_inmemory_empty_upsert_clears_store() -> None:
 @pytest.mark.asyncio
 async def test_postgres_question_retrieves_postgres_not_jellyfin() -> None:
     store = InMemoryVectorStore()
-    embedder = FakeEmbedder()
+    embedder = RAGFakeEmbedder()
     await store.upsert(
         chunk_markdown(inventory, "inventory.md")
         + chunk_markdown(pg_runbook, "postgres.md")

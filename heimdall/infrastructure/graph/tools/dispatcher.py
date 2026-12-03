@@ -1,12 +1,15 @@
 from dataclasses import replace
-from langsmith import traceable
+
 from langchain_core.tools import BaseTool
+from langsmith import traceable
+
 from heimdall.application.models import ToolCall
 from heimdall.application.protocols import Docker, Logger, Loki, VictoriaMetrics
 from heimdall.domain.models import Observation
 
 from ...constants import LOG_LOOKBACK
-from .registry import build_read_tools, LOKI_QUERY
+from .registry import LOKI_QUERY, build_read_tools
+
 
 class Tools:
     def __init__(
@@ -25,7 +28,9 @@ class Tools:
         tool = self._by_name.get(call.name)
         if tool is None:
             observation = Observation(
-                source=call.name, ok=False, payload="",
+                source=call.name,
+                ok=False,
+                payload="",
                 error=f"unknown tool: {call.name}",
             )
         else:

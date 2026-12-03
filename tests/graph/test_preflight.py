@@ -4,7 +4,6 @@ from pathlib import Path
 from heimdall.application.models import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.preflight import preflight
-from tests.support import RecordingLogger, SilentLogger
 from heimdall.infrastructure.graph.tools.registry import (
     DOCKER_INSPECT,
     DOCKER_LOGS,
@@ -12,6 +11,7 @@ from heimdall.infrastructure.graph.tools.registry import (
     LOKI_QUERY,
     VM_QUERY,
 )
+from tests.support import RecordingLogger, SilentLogger
 
 RUNBOOKS_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge" / "runbooks"
 

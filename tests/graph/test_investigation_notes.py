@@ -1,11 +1,11 @@
 import pytest
-from langchain_core.messages import AIMessage
 from heimdall.infrastructure.graph.edges import after_diagnose
 from heimdall.infrastructure.graph.nodes.investigate import investigate
 from heimdall.infrastructure.graph.nodes.utils import _context
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.graph.tools import Tools
 from heimdall.infrastructure.llms import FakeChatModel
+from langchain_core.messages import AIMessage
 from tests.graph.test_graph import FakeDocker, FakeLoki, FakeVictoriaMetrics
 from tests.support import SilentLogger, tool_call
 
@@ -36,7 +36,9 @@ def _tools() -> Tools:
 
 @pytest.mark.asyncio
 async def test_investigate_saves_final_text_without_tools() -> None:
-    chat = FakeChatModel(responses=[AIMessage(content="Вижу сервисы в метриках и логах.")])
+    chat = FakeChatModel(
+        responses=[AIMessage(content="Вижу сервисы в метриках и логах.")]
+    )
     node = investigate(chat, _tools())
     update = await node(_base_state())
     assert update["investigation_notes"] == "Вижу сервисы в метриках и логах."

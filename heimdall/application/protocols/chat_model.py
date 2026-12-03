@@ -1,13 +1,10 @@
-from typing import Protocol
-
-from ..models import ChatMessage, ChatResult, ToolSpec
+from typing import Any, Protocol
 
 
 class ChatModel(Protocol):
-    async def complete(
-        self,
-        messages: list[ChatMessage],
-        tools: list[ToolSpec] | None = None,
-        *,
-        node: str = "",
-    ) -> ChatResult: ...
+    @property
+    def model_name(self) -> str: ...
+
+    async def ainvoke(self, input: Any, config: Any = None, **kwargs: Any) -> Any: ...
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> Any: ...

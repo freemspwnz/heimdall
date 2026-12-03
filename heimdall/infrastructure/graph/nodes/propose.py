@@ -3,7 +3,8 @@ import re
 from dataclasses import asdict
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.language_models import BaseChatModel
+
+from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Action
 
 from ...constants import NEVER_RESTART
@@ -20,7 +21,7 @@ class propose:
     )
     _HEALTH_RE = re.compile(r'"Health"\s*:\s*\{[^{}]*"Status"\s*:\s*"([^"]+)"')
 
-    def __init__(self, chat: BaseChatModel) -> None:
+    def __init__(self, chat: ChatModel) -> None:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
@@ -31,7 +32,11 @@ class propose:
             ],
             config={"tags": ["propose"], "metadata": {"node": "propose"}},
         )
-        content = response.content if isinstance(response.content, str) else str(response.content or "")
+        content = (
+            response.content
+            if isinstance(response.content, str)
+            else str(response.content or "")
+        )
         data = _parse_json_object(content)
         report = _text(data.get("report")) or _text(state.get("report"))
         action = self._parse_action(data.get("action"))

@@ -1,10 +1,12 @@
-from typing import Self
 import itertools
 import json
-from langchain_core.messages import AIMessage
+from typing import Self
+
 from heimdall.infrastructure.llms import FakeChatModel
+from langchain_core.messages import AIMessage
 
 _ids = itertools.count()
+
 
 def _formatted(message: str, args: tuple[object, ...]) -> str:
     return message.format(*args) if args else message
@@ -51,10 +53,12 @@ def investigate_turns(*calls: dict) -> list[AIMessage]:
 
 
 def classify_turn(kind: str = "diagnose", *runbooks: str) -> AIMessage:
-    return text_turn(json.dumps(
-        {"question_kind": kind, "runbooks": list(runbooks)},
-        ensure_ascii=False,
-    ))
+    return text_turn(
+        json.dumps(
+            {"question_kind": kind, "runbooks": list(runbooks)},
+            ensure_ascii=False,
+        )
+    )
 
 
 def diagnose_turn(

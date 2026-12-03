@@ -5,7 +5,7 @@ import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable, KnowledgeUnavailable
 from heimdall.application.use_cases.ingest import ingest
 from heimdall.domain.models import Chunk
-from heimdall.infrastructure.embedders import FakeEmbedder
+from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
 from heimdall.infrastructure.embedders.fake import KEYWORDS
 from heimdall.infrastructure.store import InMemoryVectorStore, PgVectorStore
 
@@ -116,7 +116,7 @@ async def test_pgvector_upsert_replaces_all_and_sizes_vector(
     )
     store = PgVectorStore(DSN)
     chunks = [Chunk(text="tunnel body", source="runbooks/tunnel.md")]
-    await store.upsert(chunks, FakeEmbedder())
+    await store.upsert(chunks, RAGFakeEmbedder())
     sqls = [call.args[0] for call in conn.execute.await_args_list]
     create = next(sql for sql in sqls if "CREATE TABLE" in sql)
     assert "body text" in create

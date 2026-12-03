@@ -1,46 +1,36 @@
+from langchain_gigachat import GigaChatEmbeddings
+
 from heimdall.application.exceptions import EmbeddingsUnavailable
 
-from ..aiohttp import GigaChatClient
 from ..settings import Settings
-
-GIGACHAT_EMBEDDINGS_MODEL = "Embeddings"
 
 
 class GigaChatEmbedder:
-    def __init__(self, settings: Settings, http: GigaChatClient) -> None:
-        self._http = http
-        self._base_url = settings.gigachat_base_url.rstrip("/")
+    def __init__(self, embeddings: GigaChatEmbeddings) -> None:
+        self._embeddings = embeddings
 
     async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
+        self, texts: list[str], *, query: bool = False
     ) -> list[list[float]]:
-        del query
-        url = f"{self._base_url}/embeddings"
-        parsed = await self._http.post_json(
-            url,
-            {"model": GIGACHAT_EMBEDDINGS_MODEL, "input": texts},
-            EmbeddingsUnavailable,
-        )
-        return self._parse_embeddings(parsed)
+        if not texts:
+            return []
+        try:
+            if query:
+                if len(texts) == 1:
+                    return [await self._embeddings.aembed_query(texts[0])]
+                return [await self._embeddings.aembed_query(t) for t in texts]
+            return await self._embeddings.aembed_documents(texts)
+        except Exception as exc:
+            raise EmbeddingsUnavailable(str(exc)) from exc
 
-    @staticmethod
-    def _parse_embeddings(payload: object) -> list[list[float]]:
-        if not isinstance(payload, dict):
-            return []
-        data = payload.get("data")
-        if not isinstance(data, list):
-            return []
-        vectors: list[list[float]] = []
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-            embedding = item.get("embedding")
-            if isinstance(embedding, list) and all(
-                isinstance(value, (int, float)) and not isinstance(value, bool)
-                for value in embedding
-            ):
-                vectors.append([float(value) for value in embedding])
-        return vectors
+
+def build_giga_embedder(settings: Settings) -> GigaChatEmbedder:
+
+    embeddings = GigaChatEmbeddings(
+        base_url=settings.gigachat_base_url,
+        credentials=settings.gigachat_credentials,
+        scope=settings.gigachat_scope,
+        model=settings.gigachat_embedder_model,
+        verify_ssl_certs=settings.gigachat_verify_ssl,
+    )
+    return GigaChatEmbedder(embeddings)

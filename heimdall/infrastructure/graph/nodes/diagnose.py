@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.language_models import BaseChatModel
+
+from heimdall.application.protocols import ChatModel
 
 from ...constants import DEFAULT_CONFIDENCE
 from ..prompts import DIAGNOSE_SYSTEM
@@ -8,7 +9,7 @@ from .utils import _append, _context, _parse_json_object, _text
 
 
 class diagnose:
-    def __init__(self, chat: BaseChatModel) -> None:
+    def __init__(self, chat: ChatModel) -> None:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
@@ -19,7 +20,11 @@ class diagnose:
             ],
             config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
         )
-        content = response.content if isinstance(response.content, str) else str(response.content or "")
+        content = (
+            response.content
+            if isinstance(response.content, str)
+            else str(response.content or "")
+        )
         data = _parse_json_object(content)
         report = _text(data.get("report"))
         unknown = _text(data.get("unknown"))

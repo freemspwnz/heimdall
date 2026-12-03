@@ -1,10 +1,10 @@
 import json
 
 import pytest
-from langchain_core.messages import AIMessage
 from heimdall.infrastructure.graph.nodes.propose import propose
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.llms import FakeChatModel
+from langchain_core.messages import AIMessage
 
 _DOWN = '{"State": {"Status": "exited", "ExitCode": 1}}'
 _RUNNING = '{"State": {"Status": "running", "OOMKilled": true, "ExitCode": 137}}'

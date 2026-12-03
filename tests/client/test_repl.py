@@ -1,5 +1,4 @@
 import asyncio
-
 import socket
 import threading
 import time
@@ -9,7 +8,6 @@ from typing import Any
 
 import pytest
 import uvicorn
-from langchain_core.messages import AIMessage
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
 from heimdall.infrastructure.deps import GraphDeps
@@ -19,8 +17,15 @@ from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
 from heimdall.presentation.api.app import create_app
 from heimdall.presentation.cli.repl import AGENT_UNAVAILABLE, ASK_FAILED, run_repl
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
-from tests.support import SilentLogger, classify_turn, diagnose_turn, propose_turn, postgres_chat
+from tests.support import (
+    SilentLogger,
+    classify_turn,
+    diagnose_turn,
+    postgres_chat,
+    propose_turn,
+)
 
 POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
 

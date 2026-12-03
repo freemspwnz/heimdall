@@ -1,10 +1,6 @@
 import itertools
-import json
-from typing import Any
 from pathlib import Path
-
-from langchain_core.messages import AIMessage
-from langchain_core.tools import BaseTool
+from typing import Any
 
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
@@ -14,9 +10,21 @@ from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
+from langchain_core.messages import AIMessage
+from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
-from tests.support import SilentLogger, text_turn, classify_turn, diagnose_turn, propose_turn, postgres_chat, tool_call, investigate_turns, answer_turn
+from tests.support import (
+    SilentLogger,
+    answer_turn,
+    classify_turn,
+    diagnose_turn,
+    investigate_turns,
+    postgres_chat,
+    propose_turn,
+    text_turn,
+    tool_call,
+)
 
 POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
 TRAEFIK_QUESTION = "Почему не открывается сервис за traefik?"
@@ -158,10 +166,9 @@ def tool_names(chat: FakeChatModel) -> list[list[str]]:
         if tools is None:
             out.append([])
             continue
-        out.append([
-            t.name for t in tools
-            if isinstance(t, BaseTool) or hasattr(t, "name")
-        ])
+        out.append(
+            [t.name for t in tools if isinstance(t, BaseTool) or hasattr(t, "name")]
+        )
     return out
 
 
@@ -431,7 +438,7 @@ async def test_investigate_executes_at_most_four_tools_in_one_turn() -> None:
                     tool_call("docker_logs", name="postgres"),
                     tool_call("loki_query", query='{container="postgres"}'),
                     tool_call("vm_query", query="pg_up"),
-                ]
+                ],
             ),
             diagnose_turn(0.8),
             propose_turn(None, report="Нужна ручная проверка."),
@@ -461,7 +468,7 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
-                ]
+                ],
             ),
             AIMessage(
                 content="",
@@ -469,7 +476,7 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
                     tool_call("loki_query", query='{container="postgres"}'),
                     tool_call("loki_query", query='{container="traefik"}'),
                     tool_call("loki_query", query='{container="whoami"}'),
-                ]
+                ],
             ),
             diagnose_turn(0.8),
             propose_turn(None, report="Нужна ручная проверка."),

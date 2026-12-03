@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 import pytest
-from langchain_core.messages import AIMessage, BaseMessage
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
 from heimdall.infrastructure.graph.edges import after_investigate
 from heimdall.infrastructure.graph.nodes.answer import answer
@@ -10,6 +9,7 @@ from heimdall.infrastructure.graph.nodes.classify import classify
 from heimdall.infrastructure.graph.prompts import CLASSIFY_SYSTEM, COVERAGE_NOTE
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.llms import FakeChatModel
+from langchain_core.messages import AIMessage, BaseMessage
 from tests.support import RecordingLogger, SilentLogger
 
 
@@ -71,8 +71,11 @@ TUNNEL = """# Туннель
 
 
 class _RaisingChat:
-    async def ainvoke(self, input: object = None, config: object = None, **kwargs: object) -> BaseMessage:
+    async def ainvoke(
+        self, input: object = None, config: object = None, **kwargs: object
+    ) -> BaseMessage:
         raise RuntimeError("chat down")
+
 
 @pytest.mark.asyncio
 async def test_classify_writes_status() -> None:
@@ -92,7 +95,12 @@ async def test_classify_rejects_unknown_kind() -> None:
 
 @pytest.mark.asyncio
 async def test_classify_rejects_non_json() -> None:
-    node = classify(FakeChatModel(responses=[AIMessage(content="не json")]), SilentLogger())
+    node = classify(
+        FakeChatModel(
+            responses=[AIMessage(content="не json")],
+        ),
+        SilentLogger(),
+    )
     update = await node(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
@@ -261,7 +269,9 @@ async def test_classify_keeps_exact_names_and_valid_kind(
             "runbooks/postgres.md",
         ],
     }
-    chat = FakeChatModel(responses=[AIMessage(content=json.dumps(raw, ensure_ascii=False))])
+    chat = FakeChatModel(
+        responses=[AIMessage(content=json.dumps(raw, ensure_ascii=False))]
+    )
     update = await classify(chat, SilentLogger())(_base_state())
     assert update == {"question_kind": "status", "runbooks": ["postgres.md"]}
 

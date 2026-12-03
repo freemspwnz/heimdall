@@ -8,10 +8,9 @@ from typing import Any, Self
 import aiohttp
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langchain_gigachat import GigaChat
-from langchain_core.language_models import BaseChatModel
 
 from heimdall.application.protocols import (
+    ChatModel,
     Docker,
     Embedder,
     Logger,
@@ -20,8 +19,9 @@ from heimdall.application.protocols import (
     VictoriaMetrics,
 )
 
-from .aiohttp import DockerClient, GigaChatClient, LokiClient, VictoriaMetricsClient
-from .embedders import GigaChatEmbedder, LocalEmbedder, load_sentence_transformer
+from .aiohttp import DockerClient, LokiClient, VictoriaMetricsClient
+from .embedders import LocalEmbedder, build_giga_embedder, load_sentence_transformer
+from .llms import build_giga_chat
 from .logger import get_logger
 from .settings import Settings
 from .store import PgVectorStore
@@ -31,7 +31,7 @@ from .store import PgVectorStore
 class GraphDeps:
     retriever: VectorStore
     embedder: Embedder
-    chat: BaseChatModel
+    chat: ChatModel
     docker: Docker
     loki: Loki
     vm: VictoriaMetrics
@@ -75,7 +75,7 @@ class Container:
     @cached_property
     def embedder(self) -> Embedder:
         if self._settings.embedder == "gigachat":
-            return GigaChatEmbedder(self._settings, self._gigachat)
+            return build_giga_embedder(self._settings)
         return LocalEmbedder(
             model=load_sentence_transformer(self._settings.local_embedder_model)
         )
@@ -85,14 +85,8 @@ class Container:
         return get_logger(self._settings)
 
     @cached_property
-    def chat(self) -> BaseChatModel:
-        return GigaChat(
-            credentials=self._settings.gigachat_credentials,
-            base_url=self._settings.gigachat_base_url,
-            model=self._settings.gigachat_chat_model,
-            scope=self._settings.gigachat_scope,
-            verify_ssl_certs=self._settings.gigachat_verify_ssl,
-        )
+    def chat(self) -> ChatModel:
+        return build_giga_chat(self._settings, self.logger)
 
     @cached_property
     def docker(self) -> Docker:
@@ -125,7 +119,3 @@ class Container:
             vm=self.vm,
             logger=self.logger,
         )
-
-    @cached_property
-    def _gigachat(self) -> GigaChatClient:
-        return GigaChatClient(self._settings, self._http)

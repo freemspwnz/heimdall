@@ -1,7 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_core.language_models import BaseChatModel
 
-from heimdall.application.protocols import  Logger
+from heimdall.application.protocols import ChatModel, Logger
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND, QUESTION_KINDS
 
 from ..prompts import CLASSIFY_SYSTEM
@@ -10,7 +9,7 @@ from .utils import _parse_json_object, _text
 
 
 class classify:
-    def __init__(self, chat: BaseChatModel, logger: Logger) -> None:
+    def __init__(self, chat: ChatModel, logger: Logger) -> None:
         self._chat = chat
         self._logger = logger
 
@@ -30,7 +29,11 @@ class classify:
         except Exception:
             self._logger.exception("classify failed; defaulting to diagnose")
         else:
-            content = response.content if isinstance(response.content, str) else str(response.content or "")
+            content = (
+                response.content
+                if isinstance(response.content, str)
+                else str(response.content or "")
+            )
             parsed = _parse_json_object(content)
             selected = _selected(parsed.get("runbooks"), names)
             if selected is None:

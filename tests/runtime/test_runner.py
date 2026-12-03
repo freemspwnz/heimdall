@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
-from langchain_core.messages import AIMessage
 
 import pytest
 from heimdall.application.models import RunEvent
@@ -11,8 +10,15 @@ from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import LangGraphRunner, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
-from tests.support import SilentLogger, classify_turn, diagnose_turn, propose_turn, postgres_chat
+from tests.support import (
+    SilentLogger,
+    classify_turn,
+    diagnose_turn,
+    postgres_chat,
+    propose_turn,
+)
 
 POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
 
