@@ -1,4 +1,3 @@
-from heimdall.application.models import ToolCall
 from heimdall.application.protocols import Logger
 from heimdall.domain.models import Observation
 
@@ -60,13 +59,11 @@ class preflight:
                         key: value for key, value in arguments.items()
                     }
                     try:
-                        obs = await self._tools(
-                            ToolCall(
-                                id=f"preflight-{call_n}",
-                                name=name,
-                                arguments=call_arguments,
-                            )
-                        )
+                        obs = await self._tools({ 
+                            "name": name,
+                            "args": call_arguments,
+                            "id": f"preflight-{call_n}",
+                        })
                     except Exception as exc:
                         self._logger.exception("preflight tool failed")
                         obs = Observation(

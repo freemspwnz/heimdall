@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from pathlib import Path
 
-from heimdall.application.models import ToolCall
+from langchain_core.messages import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.preflight import preflight
 from heimdall.infrastructure.graph.tools.registry import (
@@ -22,15 +22,17 @@ class RecordingTools:
 
     async def __call__(self, call: ToolCall) -> Observation:
         self.calls.append(call)
-        return Observation(source=call.name, ok=True, payload="ok", tool=call.name)
+        name = call["name"]
+        return Observation(source=name, ok=True, payload="ok", tool=name)
 
 
 class FailingFirstTools(RecordingTools):
     async def __call__(self, call: ToolCall) -> Observation:
+        name = call["name"]
         self.calls.append(call)
         if len(self.calls) == 1:
             raise RuntimeError("client exploded")
-        return Observation(source=call.name, ok=True, payload="ok", tool=call.name)
+        return Observation(source=name, ok=True, payload="ok", tool=name)
 
 
 def _state(*, text: str, from_disk: bool = True) -> dict:
@@ -64,8 +66,8 @@ async def test_closed_fence_runs_and_strips() -> None:
     assert "heimdall-calls" not in chunk["text"]
     assert chunk["text"] == "before\nafter"
     assert len(result["observations"]) == 2
-    assert [call.id for call in tools.calls] == ["preflight-1", "preflight-2"]
-    assert tools.calls[1].arguments == {"name": "postgres"}
+    assert [call["id"] for call in tools.calls] == ["preflight-1", "preflight-2"]
+    assert tools.calls[1]["args"] == {"name": "postgres"}
 
 
 async def test_multiple_closed_fences_run_top_to_bottom() -> None:
@@ -89,12 +91,12 @@ async def test_multiple_closed_fences_run_top_to_bottom() -> None:
     result = await node(state)
 
     assert result["retrieved_chunks"][0]["text"] == "before\nbetween\nafter"
-    assert [call.name for call in tools.calls] == [
+    assert [call["name"] for call in tools.calls] == [
         "docker_inspect",
         "loki_query",
         "docker_ps",
     ]
-    assert [call.id for call in tools.calls] == [
+    assert [call["id"] for call in tools.calls] == [
         "preflight-1",
         "preflight-2",
         "preflight-3",
@@ -116,11 +118,11 @@ async def test_quoted_value_and_first_equals() -> None:
         )
     )
 
-    assert tools.calls[0].arguments == {
+    assert tools.calls[0]["args"] == {
         "query": '{container="postgres"}',
         "since": "30m",
     }
-    assert tools.calls[1].arguments == {"name": "traefik x", "tail": "100"}
+    assert tools.calls[1]["args"] == {"name": "traefik x", "tail": "100"}
 
 
 async def test_empty_closed_fence_strips_without_calls() -> None:
@@ -166,7 +168,7 @@ async def test_unclosed_then_closed_via_new_opener() -> None:
     assert result["observations"][0]["error"].startswith(
         "bad heimdall-calls fence: unclosed"
     )
-    assert [call.name for call in tools.calls] == ["docker_ps"]
+    assert [call["name"] for call in tools.calls] == ["docker_ps"]
     assert result["retrieved_chunks"][0]["text"] == (
         "```heimdall-calls\ndocker_inspect name=ignored"
     )
@@ -179,7 +181,7 @@ async def test_bad_line_continues() -> None:
     result = await node(_state(text="```heimdall-calls\nnot-a-call\ndocker_ps\n```"))
 
     assert result["observations"][0]["error"].startswith("bad heimdall-calls line:")
-    assert [call.name for call in tools.calls] == ["docker_ps"]
+    assert [call["name"] for call in tools.calls] == ["docker_ps"]
 
 
 async def test_without_from_disk_ignores_fence() -> None:
@@ -224,7 +226,7 @@ async def test_tool_exception_continues() -> None:
         )
     )
     assert result["observations"][1]["ok"] is True
-    assert [call.id for call in tools.calls] == ["preflight-1", "preflight-2"]
+    assert [call["id"] for call in tools.calls] == ["preflight-1", "preflight-2"]
     assert logger.lines == ["preflight tool failed"]
 
 
@@ -238,5 +240,5 @@ async def test_demo_knowledge_fences_use_read_tools() -> None:
         result = await node(_state(text=(RUNBOOKS_DIR / filename).read_text()))
 
         assert tools.calls, filename
-        assert {call.name for call in tools.calls} <= allowed_names
+        assert {call["name"] for call in tools.calls} <= allowed_names
         assert all(observation.get("ok") for observation in result["observations"])

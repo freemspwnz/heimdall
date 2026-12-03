@@ -1,9 +1,9 @@
 from dataclasses import replace
 
 from langchain_core.tools import BaseTool
+from langchain_core.messages import ToolCall
 from langsmith import traceable
 
-from heimdall.application.models import ToolCall
 from heimdall.application.protocols import Docker, Logger, Loki, VictoriaMetrics
 from heimdall.domain.models import Observation
 
@@ -25,24 +25,26 @@ class Tools:
 
     @traceable(name="heimdall.tool", run_type="tool")
     async def __call__(self, call: ToolCall) -> Observation:
-        tool = self._by_name.get(call.name)
+        name = call["name"]
+        args = call["args"]
+        tool = self._by_name.get(name)
         if tool is None:
             observation = Observation(
-                source=call.name,
+                source=name,
                 ok=False,
                 payload="",
-                error=f"unknown tool: {call.name}",
+                error=f"unknown tool: {name}",
             )
         else:
-            raw = await tool.ainvoke(call.arguments)
+            raw = await tool.ainvoke(args)
             observation = self._stamp(
                 raw,
-                tool=call.name,
-                target=self._to_str(call.arguments.get("name")),
-                query=self._to_str(call.arguments.get("query")),
+                tool=name,
+                target=self._to_str(args.get("name")),
+                query=self._to_str(args.get("query")),
                 since=(
-                    self._to_str(call.arguments.get("since"))
-                    or (LOG_LOOKBACK if call.name == LOKI_QUERY else "")
+                    self._to_str(args.get("since"))
+                    or (LOG_LOOKBACK if name == LOKI_QUERY else "")
                 ),
             )
         self._logger.info(self._observe_line(observation))

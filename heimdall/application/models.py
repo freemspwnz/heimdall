@@ -3,14 +3,6 @@ from typing import Literal
 
 from heimdall.domain.models import Action
 
-
-@dataclass(frozen=True)
-class ToolCall:
-    id: str
-    name: str
-    arguments: dict[str, object]
-
-
 RunEventType = Literal["status", "busy", "hitl", "report", "error"]
 
 

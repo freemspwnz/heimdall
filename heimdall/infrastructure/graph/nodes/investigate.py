@@ -2,7 +2,6 @@ from dataclasses import asdict
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
-from heimdall.application.models import ToolCall
 from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Observation
 
@@ -11,12 +10,6 @@ from ..prompts import INVESTIGATE_SYSTEM
 from ..state import GraphState, StateUpdate
 from ..tools import Tools
 from .utils import _context
-
-
-def _observation_text(observation: Observation) -> str:
-    if observation.ok:
-        return observation.payload
-    return f"ошибка: {observation.error}"
 
 
 class investigate:
@@ -54,20 +47,13 @@ class investigate:
             messages.append(response)
 
             for call in calls:
-                # TODO: научить Tools.__call__ принимать dict из ai.tool_calls напрямую
-                observation = await self._tools(
-                    ToolCall(
-                        id=call["id"],
-                        name=call["name"],
-                        arguments=dict(call["args"]),
-                    )
-                )
+                observation = await self._tools(call)
                 observations.append(asdict(observation))
                 messages.append(
                     ToolMessage(
                         content=_observation_text(observation),
-                        tool_call_id=call["id"],
                         name=call["name"],
+                        tool_call_id=call["id"],
                     )
                 )
 
@@ -83,3 +69,9 @@ class investigate:
             "investigation_notes": notes,
             "investigate_gained_observations": len(observations) > before,
         }
+
+
+def _observation_text(observation: Observation) -> str:
+    if observation.ok:
+        return observation.payload
+    return f"ошибка: {observation.error}"

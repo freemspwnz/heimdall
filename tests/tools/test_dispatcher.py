@@ -1,5 +1,5 @@
 import pytest
-from heimdall.application.models import ToolCall
+from langchain_core.messages import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.utils import _facts_block
 from heimdall.infrastructure.graph.tools.dispatcher import Tools
@@ -41,8 +41,8 @@ def _tools(logger: RecordingLogger | None = None) -> Tools:
     return Tools(_Docker(), _Loki(), _Vm(), logger or RecordingLogger())
 
 
-def _call(tool: str, **arguments: object) -> ToolCall:
-    return ToolCall(id="1", name=tool, arguments=arguments)
+def _call(tool: str, **args: object) -> ToolCall:
+    return ToolCall(name=tool, args=args, id="1")
 
 
 @pytest.mark.asyncio
