@@ -1,7 +1,7 @@
 from dataclasses import replace
 
-from langchain_core.tools import BaseTool
 from langchain_core.messages import ToolCall
+from langchain_core.tools import BaseTool
 from langsmith import traceable
 
 from heimdall.application.protocols import Docker, Logger, Loki, VictoriaMetrics

@@ -1,5 +1,4 @@
 import pytest
-from langchain_core.messages import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.utils import _facts_block
 from heimdall.infrastructure.graph.tools.dispatcher import Tools
@@ -10,6 +9,7 @@ from heimdall.infrastructure.graph.tools.registry import (
     LOKI_QUERY,
     VM_QUERY,
 )
+from langchain_core.messages import ToolCall
 from tests.support import RecordingLogger
 
 

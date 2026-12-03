@@ -12,7 +12,12 @@ from heimdall.infrastructure.llms import (
 from heimdall.infrastructure.settings import Settings
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_gigachat import GigaChat, GigaChatEmbeddings
+from pydantic import BaseModel
 from tests.support import RecordingLogger, tool_call
+
+
+class _ReportOut(BaseModel):
+    report: str
 
 
 def _settings(**overrides: object) -> Settings:
@@ -63,6 +68,36 @@ async def test_fake_chat_model_stores_message_list() -> None:
     assert isinstance(stored, list)
     assert len(stored) == 1
     assert stored[0].content == "q"
+
+
+@pytest.mark.asyncio
+async def test_fake_with_structured_output_parses_pydantic() -> None:
+    model = FakeChatModel(responses=[AIMessage(content='{"report": "ок"}')])
+    got = await model.with_structured_output(_ReportOut).ainvoke(
+        [HumanMessage(content="q")]
+    )
+    assert got == _ReportOut(report="ок")
+
+
+@pytest.mark.asyncio
+async def test_fake_with_structured_output_include_raw_and_resets() -> None:
+    model = FakeChatModel(
+        responses=[
+            AIMessage(content='{"report": "a"}'),
+            AIMessage(content="plain"),
+        ]
+    )
+    wrapped = await model.with_structured_output(_ReportOut, include_raw=True).ainvoke(
+        [HumanMessage(content="q")]
+    )
+    assert isinstance(wrapped, dict)
+    assert wrapped["parsed"] == _ReportOut(report="a")
+    assert isinstance(wrapped["raw"], AIMessage)
+    assert wrapped["parsing_error"] is None
+
+    plain = await model.ainvoke([HumanMessage(content="q")])
+    assert isinstance(plain, AIMessage)
+    assert plain.content == "plain"
 
 
 @pytest.mark.asyncio
@@ -150,6 +185,57 @@ async def test_gigachat_chat_logs_failure_and_reraises() -> None:
     with pytest.raises(ChatUnavailable, match="busy"):
         await model.ainvoke([HumanMessage(content="q")])
     assert recorded.lines[-1] == "model call failed model=GigaChat-3-Ultra"
+
+
+@pytest.mark.asyncio
+async def test_gigachat_with_structured_output_logs_and_returns_model() -> None:
+    inner = MagicMock()
+    inner.model = "GigaChat-3-Ultra"
+    structured = MagicMock()
+    structured.ainvoke = AsyncMock(return_value=_ReportOut(report="ок"))
+    inner.with_structured_output = MagicMock(return_value=structured)
+    recorded = RecordingLogger()
+    model = GigaChatChatModel(inner, recorded)
+
+    got = await model.with_structured_output(_ReportOut, method="json_schema").ainvoke(
+        [HumanMessage(content="q")],
+        config={"metadata": {"node": "diagnose"}},
+    )
+
+    assert got == _ReportOut(report="ок")
+    inner.with_structured_output.assert_called_once_with(
+        _ReportOut, include_raw=False, method="json_schema"
+    )
+    assert recorded.lines[0].startswith(
+        "model request node=diagnose model=GigaChat-3-Ultra "
+    )
+    assert recorded.lines[1] == ('model response tool_calls= content={"report":"ок"}')
+
+
+@pytest.mark.asyncio
+async def test_gigachat_with_structured_output_include_raw_logs_parsed() -> None:
+    inner = MagicMock()
+    inner.model = "GigaChat-3-Ultra"
+    structured = MagicMock()
+    structured.ainvoke = AsyncMock(
+        return_value={
+            "raw": AIMessage(content='{"report": "x"}'),
+            "parsed": _ReportOut(report="x"),
+            "parsing_error": None,
+        }
+    )
+    inner.with_structured_output = MagicMock(return_value=structured)
+    recorded = RecordingLogger()
+    model = GigaChatChatModel(inner, recorded)
+
+    got = await model.with_structured_output(_ReportOut, include_raw=True).ainvoke(
+        [HumanMessage(content="q")],
+        config={"metadata": {"node": "propose"}},
+    )
+
+    assert got["parsed"] == _ReportOut(report="x")
+    inner.with_structured_output.assert_called_once_with(_ReportOut, include_raw=True)
+    assert recorded.lines[1] == ('model response tool_calls= content={"report":"x"}')
 
 
 @pytest.mark.asyncio

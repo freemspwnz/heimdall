@@ -1,7 +1,6 @@
 from dataclasses import asdict
 from pathlib import Path
 
-from langchain_core.messages import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.preflight import preflight
 from heimdall.infrastructure.graph.tools.registry import (
@@ -11,6 +10,7 @@ from heimdall.infrastructure.graph.tools.registry import (
     LOKI_QUERY,
     VM_QUERY,
 )
+from langchain_core.messages import ToolCall
 from tests.support import RecordingLogger, SilentLogger
 
 RUNBOOKS_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge" / "runbooks"

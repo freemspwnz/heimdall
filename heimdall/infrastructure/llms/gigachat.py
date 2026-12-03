@@ -6,6 +6,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import Runnable
 from langchain_gigachat import GigaChat
+from pydantic import BaseModel
 
 from heimdall.application.exceptions import ChatUnavailable
 from heimdall.application.protocols import Logger
@@ -16,8 +17,6 @@ _FULL_CONTENT_NODES = frozenset({"diagnose", "propose", "answer"})
 
 
 class GigaChatChatModel:
-    """Logged wrapper around langchain_gigachat.GigaChat (ainvoke / bind_tools)."""
-
     def __init__(self, chat: GigaChat, logger: Logger) -> None:
         self._chat = chat
         self._logger = logger
@@ -39,13 +38,29 @@ class GigaChatChatModel:
         input: Any,
         config: Any = None,
         **kwargs: Any,
-    ) -> BaseMessage:
+    ) -> Any:
         return await _LoggedChat(
             runnable=self._chat,
             logger=self._logger,
             model=self.model_name,
             tools=None,
         ).ainvoke(input, config=config, **kwargs)
+
+    def with_structured_output(
+        self,
+        schema: dict[str, Any] | type,
+        *,
+        include_raw: bool = False,
+        **kwargs: Any,
+    ) -> _LoggedChat:
+        return _LoggedChat(
+            runnable=self._chat.with_structured_output(
+                schema, include_raw=include_raw, **kwargs
+            ),
+            logger=self._logger,
+            model=self.model_name,
+            tools=None,
+        )
 
 
 class _LoggedChat:
@@ -67,7 +82,7 @@ class _LoggedChat:
         input: Any,
         config: Any = None,
         **kwargs: Any,
-    ) -> BaseMessage:
+    ) -> Any:
         node = _node_from_config(config)
         messages = _as_messages(input)
         tool_names = _tool_names(self._tools)
@@ -85,26 +100,54 @@ class _LoggedChat:
             self._logger.exception("model call failed model={}", self._model)
             raise ChatUnavailable(str(exc)) from exc
 
-        if not isinstance(result, AIMessage):
-            raise ChatUnavailable(f"unexpected chat result: {type(result)!r}")
-
-        content = _content_text(result)
-        if node not in _FULL_CONTENT_NODES:
-            content = content[:160]
-        calls = ""
-        if result.tool_calls:
-            calls = ",".join(
-                f"{call['name']}({
-                    json.dumps(call.get('args') or {}, ensure_ascii=False)
-                })"
-                for call in result.tool_calls
+        if isinstance(result, AIMessage):
+            content = _content_text(result)
+            if node not in _FULL_CONTENT_NODES:
+                content = content[:160]
+            calls = ""
+            if result.tool_calls:
+                calls = ",".join(
+                    f"{call['name']}({
+                        json.dumps(call.get('args') or {}, ensure_ascii=False)
+                    })"
+                    for call in result.tool_calls
+                )
+            self._logger.info(
+                "model response tool_calls={} content={}",
+                calls,
+                content.replace("\n", " "),
             )
+            return result
+
+        payload = self._structured_log_text(result)
+        if node not in _FULL_CONTENT_NODES:
+            payload = payload[:160]
         self._logger.info(
-            "model response tool_calls={} content={}",
-            calls,
-            content.replace("\n", " "),
+            "model response tool_calls= content={}",
+            payload.replace("\n", " "),
         )
         return result
+
+    @staticmethod
+    def _structured_log_text(result: object) -> str:
+        if isinstance(result, BaseModel):
+            return result.model_dump_json(ensure_ascii=False)
+        if isinstance(result, dict):
+            # include_raw=True → {"raw", "parsed", "parsing_error"}
+            if "parsed" in result or "raw" in result:
+                parsed = result.get("parsed")
+                if isinstance(parsed, BaseModel):
+                    return parsed.model_dump_json(ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "parsed": parsed,
+                        "parsing_error": str(result.get("parsing_error") or ""),
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                )
+            return json.dumps(result, ensure_ascii=False, default=str)
+        return str(result)
 
 
 def build_giga_chat(settings: Settings, logger: Logger) -> GigaChatChatModel:
