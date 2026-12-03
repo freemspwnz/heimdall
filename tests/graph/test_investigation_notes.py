@@ -1,13 +1,13 @@
 import pytest
-from heimdall.application.models import ToolCall
+from langchain_core.messages import AIMessage
 from heimdall.infrastructure.graph.edges import after_diagnose
 from heimdall.infrastructure.graph.nodes.investigate import investigate
 from heimdall.infrastructure.graph.nodes.utils import _context
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.graph.tools import Tools
-from heimdall.infrastructure.llms import FakeChatModel, ScriptedTurn
+from heimdall.infrastructure.llms import FakeChatModel
 from tests.graph.test_graph import FakeDocker, FakeLoki, FakeVictoriaMetrics
-from tests.support import SilentLogger
+from tests.support import SilentLogger, tool_call
 
 
 def _base_state(**overrides: object) -> GraphState:
@@ -36,7 +36,7 @@ def _tools() -> Tools:
 
 @pytest.mark.asyncio
 async def test_investigate_saves_final_text_without_tools() -> None:
-    chat = FakeChatModel([ScriptedTurn(content="Вижу сервисы в метриках и логах.")])
+    chat = FakeChatModel(responses=[AIMessage(content="Вижу сервисы в метриках и логах.")])
     node = investigate(chat, _tools())
     update = await node(_base_state())
     assert update["investigation_notes"] == "Вижу сервисы в метриках и логах."
@@ -47,11 +47,11 @@ async def test_investigate_saves_final_text_without_tools() -> None:
 
 @pytest.mark.asyncio
 async def test_investigate_marks_gained_when_tool_adds_observation() -> None:
-    call = ToolCall(id="c1", name="docker_ps", arguments={})
+    call = tool_call("docker_ps")
     chat = FakeChatModel(
-        [
-            ScriptedTurn(tool_calls=[call]),
-            ScriptedTurn(content="Список контейнеров снят."),
+        responses=[
+            AIMessage(content="", tool_calls=[call]),
+            AIMessage(content="Список контейнеров снят."),
         ]
     )
     node = investigate(chat, _tools())
@@ -63,7 +63,7 @@ async def test_investigate_marks_gained_when_tool_adds_observation() -> None:
 
 @pytest.mark.asyncio
 async def test_investigate_appends_notes_across_rounds() -> None:
-    chat = FakeChatModel([ScriptedTurn(content="Второй проход.")])
+    chat = FakeChatModel(responses=[AIMessage(content="Второй проход.")])
     node = investigate(chat, _tools())
     update = await node(
         _base_state(investigation_notes="Первый проход.", investigate_rounds=1)
@@ -73,7 +73,7 @@ async def test_investigate_appends_notes_across_rounds() -> None:
 
 @pytest.mark.asyncio
 async def test_investigate_keeps_notes_when_final_content_empty() -> None:
-    chat = FakeChatModel([ScriptedTurn(content="")])
+    chat = FakeChatModel(responses=[AIMessage(content="")])
     node = investigate(chat, _tools())
     update = await node(_base_state(investigation_notes="Уже было."))
     assert update["investigation_notes"] == "Уже было."

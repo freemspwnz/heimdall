@@ -1,8 +1,7 @@
-from .fake import FakeChatModel, ScriptedTurn
+from .fake import FakeChatModel
 from .gigachat import GigaChatChatModel
 
 __all__ = [
     "FakeChatModel",
     "GigaChatChatModel",
-    "ScriptedTurn",
 ]

@@ -1,8 +1,96 @@
 from typing import Self
+import itertools
+import json
+from langchain_core.messages import AIMessage
+from heimdall.infrastructure.llms import FakeChatModel
 
+_ids = itertools.count()
 
 def _formatted(message: str, args: tuple[object, ...]) -> str:
     return message.format(*args) if args else message
+
+
+def tool_call(tool: str, **args: object) -> dict:
+    return {
+        "name": tool,
+        "args": dict(args),
+        "id": f"call-{next(_ids)}",
+        "type": "tool_call",
+    }
+
+
+def postgres_chat() -> FakeChatModel:
+    return FakeChatModel(
+        responses=[
+            classify_turn(),
+            *investigate_turns(
+                tool_call("docker_inspect", name="gitea"),
+                tool_call("loki_query", query='{container="postgres"}'),
+                tool_call("vm_query", query="pg_up"),
+            ),
+            diagnose_turn(0.9, fenced=True),
+            propose_turn("gitea"),
+            text_turn("Было: unhealthy. Сделали: рестарт. Стало: healthy."),
+        ]
+    )
+
+
+def text_turn(content: str) -> AIMessage:
+    return AIMessage(content=content)
+
+
+def answer_turn(report: str) -> AIMessage:
+    return text_turn(json.dumps({"report": report}, ensure_ascii=False))
+
+
+def investigate_turns(*calls: dict) -> list[AIMessage]:
+    return [
+        AIMessage(content="", tool_calls=list(calls)),
+        text_turn("Факты собраны."),
+    ]
+
+
+def classify_turn(kind: str = "diagnose", *runbooks: str) -> AIMessage:
+    return text_turn(json.dumps(
+        {"question_kind": kind, "runbooks": list(runbooks)},
+        ensure_ascii=False,
+    ))
+
+
+def diagnose_turn(
+    confidence: object = 0.9,
+    *,
+    fenced: bool = False,
+    report: str = "Контейнер нездоров.",
+) -> AIMessage:
+    payload = json.dumps(
+        {
+            "hypothesis": "Контейнер нездоров и рвёт соединения.",
+            "confidence": confidence,
+            "unknown": "метрики exporter недоступны",
+            "report": report,
+        },
+        ensure_ascii=False,
+    )
+    if fenced:
+        payload = f"```json\n{payload}\n```"
+    return text_turn(payload)
+
+
+def propose_turn(target: str | None, *, report: str = "Нужен рестарт.") -> AIMessage:
+    action = (
+        None
+        if target is None
+        else {
+            "tool": "restart",
+            "target": target,
+            "reason": "контейнер нездоров",
+            "risk": "рестарт рвёт активные соединения",
+        }
+    )
+    return text_turn(
+        json.dumps({"action": action, "report": report}, ensure_ascii=False)
+    )
 
 
 class SilentLogger:

@@ -4,8 +4,14 @@ from pathlib import Path
 from heimdall.application.models import ToolCall
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.graph.nodes.preflight import preflight
-from heimdall.infrastructure.graph.tools import READ_TOOLS
 from tests.support import RecordingLogger, SilentLogger
+from heimdall.infrastructure.graph.tools.registry import (
+    DOCKER_INSPECT,
+    DOCKER_LOGS,
+    DOCKER_PS,
+    LOKI_QUERY,
+    VM_QUERY,
+)
 
 RUNBOOKS_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge" / "runbooks"
 
@@ -223,7 +229,7 @@ async def test_tool_exception_continues() -> None:
 
 
 async def test_demo_knowledge_fences_use_read_tools() -> None:
-    allowed_names = {tool.name for tool in READ_TOOLS}
+    allowed_names = {LOKI_QUERY, VM_QUERY, DOCKER_PS, DOCKER_INSPECT, DOCKER_LOGS}
 
     for filename in ("postgres.md", "traefik.md", "host.md", "redis.md"):
         tools = RecordingTools()

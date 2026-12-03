@@ -2,8 +2,8 @@ import json
 import re
 from dataclasses import asdict
 
-from heimdall.application.models import ChatMessage
-from heimdall.application.protocols import ChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.language_models import BaseChatModel
 from heimdall.domain.models import Action
 
 from ...constants import NEVER_RESTART
@@ -20,18 +20,19 @@ class propose:
     )
     _HEALTH_RE = re.compile(r'"Health"\s*:\s*\{[^{}]*"Status"\s*:\s*"([^"]+)"')
 
-    def __init__(self, chat: ChatModel) -> None:
+    def __init__(self, chat: BaseChatModel) -> None:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        result = await self._chat.complete(
+        response = await self._chat.ainvoke(
             [
-                ChatMessage(role="system", content=PROPOSE_SYSTEM),
-                ChatMessage(role="user", content=_context(state)),
+                SystemMessage(content=PROPOSE_SYSTEM),
+                HumanMessage(content=_context(state)),
             ],
-            node="propose",
+            config={"tags": ["propose"], "metadata": {"node": "propose"}},
         )
-        data = _parse_json_object(result.content)
+        content = response.content if isinstance(response.content, str) else str(response.content or "")
+        data = _parse_json_object(content)
         report = _text(data.get("report")) or _text(state.get("report"))
         action = self._parse_action(data.get("action"))
         observations = state.get("observations") or []

@@ -682,6 +682,20 @@ wheels = [
 ]
 
 [[package]]
+name = "gigachat"
+version = "0.2.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2f/c1/368ee776ac970b8d52c0fa9df1085254f4c1a03af9d2b1b6b5f8eb4550d1/gigachat-0.2.4.tar.gz", hash = "sha256:a45c8d542c353dd4a61fceeca1ee0c2ff10219d891335b776a89d3de4f821fad", size = 52062, upload-time = "2026-10-30T12:46:19.207Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/92/ab/85a6715edd5255d581f17fbd008c33e84cbb83cf32ce732a71e905492fe6/gigachat-0.2.4-py3-none-any.whl", hash = "sha256:a9299c1438b4a98c2a9c65b3655159cb39c353212ab26be2e075af9cef7751e1", size = 57284, upload-time = "2026-10-30T12:46:17.72Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -699,6 +713,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "fastapi" },
     { name = "langchain-core" },
+    { name = "langchain-gigachat" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-sqlite" },
     { name = "langsmith" },
@@ -730,6 +745,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.29" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "langchain-core", specifier = ">=1.6.11" },
+    { name = "langchain-gigachat", specifier = ">=0.5.1" },
     { name = "langgraph", specifier = ">=0.2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3.1.1" },
     { name = "langsmith", specifier = ">=0.14.9" },
@@ -984,6 +1000,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/8d/6c/467e7f073aa29d8b9338f699545b8618ec6fd221ec838711dea902455246/langchain_core-1.8.5.tar.gz", hash = "sha256:f0391367c1058ccec34dc248238415d8fccfa42db1727b937357888ff1da75cb", size = 1026333, upload-time = "2026-11-25T21:52:26.149Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b5/db/d7dcfa7e409ed07d347924d2a666e3daedef9acff9a438a2350a1aa8c3b6/langchain_core-1.8.5-py3-none-any.whl", hash = "sha256:4eb6ee72e5ef130ab0aef0d7dc3ea0f1ab8f974339c271c4c8a8b92f148fcfac", size = 591373, upload-time = "2026-11-25T21:52:24.346Z" },
+]
+
+[[package]]
+name = "langchain-gigachat"
+version = "0.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "gigachat" },
+    { name = "langchain-core" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/48/bb/efea48f87376d5e5332391b8acc4fe2e8d9946232a76006e122b97ccef1b/langchain_gigachat-0.5.1.tar.gz", hash = "sha256:0979813e391fb66fb356990dce36d8db23e4634b78914b03ffdade96ada718a7", size = 25920, upload-time = "2026-05-04T14:04:25.328Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/88/c7/7a33997b4e5bea202732128759cd8be13a5b8863161dcb2b2f843da833d5/langchain_gigachat-0.5.1-py3-none-any.whl", hash = "sha256:900a44a4c36926118974e3cddc689b23547d3cd21d1d7649b1e979a434e66a00", size = 28562, upload-time = "2026-05-04T14:04:26.246Z" },
 ]
 
 [[package]]

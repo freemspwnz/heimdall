@@ -1,26 +1,15 @@
-import itertools
 import json
 from typing import Any
 
-from heimdall.application.models import ToolCall
-from heimdall.infrastructure.llms.fake import ScriptedTurn
-from tests.graph.test_graph import text_turn
+from langchain_core.messages import AIMessage
+from tests.support import tool_call, text_turn
 
-_ids = itertools.count(1)
-
-
-def _tool_call(step: dict[str, Any]) -> ToolCall:
-    tool = str(step["tool"])
-    arguments = {key: value for key, value in step.items() if key != "tool"}
-    return ToolCall(id=f"eval-{next(_ids)}", name=tool, arguments=arguments)
-
-
-def _json_turn(payload: dict[str, Any]) -> ScriptedTurn:
+def _json_turn(payload: dict[str, Any]) -> AIMessage:
     return text_turn(json.dumps(payload, ensure_ascii=False))
 
 
-def script_to_turns(script: list[dict[str, Any]]) -> list[ScriptedTurn]:
-    turns: list[ScriptedTurn] = []
+def script_to_turns(script: list[dict[str, Any]]) -> list[AIMessage]:
+    turns: list[AIMessage] = []
 
     for step in script:
         if not isinstance(step, dict) or len(step) != 1:
@@ -41,14 +30,17 @@ def script_to_turns(script: list[dict[str, Any]]) -> list[ScriptedTurn]:
             continue
 
         if kind == "investigate":
-            # финальный текст investigate без tool calls
             turns.append(text_turn(str(payload)))
             continue
 
         if kind == "investigate_tools":
-            # как investigate_turns() в тестах: tools → потом текст
-            calls = [_tool_call(item) for item in (payload or [])]
-            turns.append(ScriptedTurn(tool_calls=calls))
+            calls = [
+                tool_call(str(item["tool"]), **{
+                    k: v for k, v in item.items() if k != "tool"
+                })
+                for item in (payload or [])
+            ]
+            turns.append(AIMessage(content="", tool_calls=calls))
             turns.append(text_turn("Факты собраны."))
             continue
 

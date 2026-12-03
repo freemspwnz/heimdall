@@ -1,34 +1,28 @@
-from dataclasses import dataclass, field
+from typing import Any, Self
+from langchain_core.language_models import FakeMessagesListChatModel
+from langchain_core.messages import BaseMessage
+from pydantic import Field, PrivateAttr
 
-from heimdall.application.models import ChatMessage, ChatResult, ToolCall, ToolSpec
+class FakeChatModel(FakeMessagesListChatModel):
+    calls: list[dict[str, Any]] = Field(default_factory=list)
+    _bound_tools: Any = PrivateAttr(default=None)
 
+    def __init__(self, responses: list | None = None, **kwargs: Any) -> None:
+        if responses is not None:
+            kwargs["responses"] = responses
+        super().__init__(**kwargs)
 
-@dataclass
-class ScriptedTurn:
-    content: str | None = None
-    tool_calls: list[ToolCall] = field(default_factory=list)
+    def bind_tools(self, tools: Any, **kwargs: Any) -> Self:
+        self._bound_tools = tools
+        return self
 
-
-class FakeChatModel:
-    def __init__(self, turns: list[ScriptedTurn]) -> None:
-        self._turns = list(turns)
-        self.calls: list[dict[str, object]] = []
-
-    async def complete(
+    async def ainvoke(
         self,
-        messages: list[ChatMessage],
-        tools: list[ToolSpec] | None = None,
-        *,
-        node: str = "",
-    ) -> ChatResult:
-        del node
-        self.calls.append(
-            {
-                "messages": list(messages),
-                "tools": list(tools) if tools is not None else None,
-            }
-        )
-        if not self._turns:
-            return ChatResult(content="", tool_calls=[])
-        turn = self._turns.pop(0)
-        return ChatResult(content=turn.content, tool_calls=list(turn.tool_calls))
+        input: Any,
+        config: Any = None,
+        **kwargs: Any,
+    ) -> BaseMessage:
+        self.calls.append({"messages": input, "tools": self._bound_tools})
+        result = await super().ainvoke(input, config=config, **kwargs)
+        self._bound_tools = None
+        return result

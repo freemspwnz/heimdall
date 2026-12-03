@@ -1,5 +1,7 @@
-from heimdall.application.models import ChatMessage
-from heimdall.application.protocols import ChatModel, Logger
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.language_models import BaseChatModel
+
+from heimdall.application.protocols import  Logger
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND, QUESTION_KINDS
 
 from ..prompts import CLASSIFY_SYSTEM
@@ -8,7 +10,7 @@ from .utils import _parse_json_object, _text
 
 
 class classify:
-    def __init__(self, chat: ChatModel, logger: Logger) -> None:
+    def __init__(self, chat: BaseChatModel, logger: Logger) -> None:
         self._chat = chat
         self._logger = logger
 
@@ -18,20 +20,18 @@ class classify:
         kind = DEFAULT_QUESTION_KIND
         runbooks: list[str] = []
         try:
-            result = await self._chat.complete(
+            response = await self._chat.ainvoke(
                 [
-                    ChatMessage(role="system", content=CLASSIFY_SYSTEM),
-                    ChatMessage(
-                        role="user",
-                        content=_user(state["question"], catalog),
-                    ),
+                    SystemMessage(content=CLASSIFY_SYSTEM),
+                    HumanMessage(content=_user(state["question"], catalog)),
                 ],
-                node="classify",
+                config={"tags": ["classify"], "metadata": {"node": "classify"}},
             )
         except Exception:
             self._logger.exception("classify failed; defaulting to diagnose")
         else:
-            parsed = _parse_json_object(result.content)
+            content = response.content if isinstance(response.content, str) else str(response.content or "")
+            parsed = _parse_json_object(content)
             selected = _selected(parsed.get("runbooks"), names)
             if selected is None:
                 kind = DEFAULT_QUESTION_KIND

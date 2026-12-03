@@ -1,7 +1,4 @@
 from .dispatcher import Tools
-from .registry import READ_TOOLS
+from .registry import build_read_tools
 
-__all__ = [
-    "READ_TOOLS",
-    "Tools",
-]
+__all__ = ["Tools", "build_read_tools"]

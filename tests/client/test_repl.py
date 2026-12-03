@@ -1,6 +1,5 @@
 import asyncio
-import itertools
-import json
+
 import socket
 import threading
 import time
@@ -10,22 +9,20 @@ from typing import Any
 
 import pytest
 import uvicorn
-from heimdall.application.models import ToolCall
+from langchain_core.messages import AIMessage
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
 from heimdall.infrastructure.deps import GraphDeps
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import LangGraphRunner, build_graph
-from heimdall.infrastructure.llms import FakeChatModel, ScriptedTurn
+from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
 from heimdall.presentation.api.app import create_app
 from heimdall.presentation.cli.repl import AGENT_UNAVAILABLE, ASK_FAILED, run_repl
 from langgraph.checkpoint.memory import MemorySaver
-from tests.support import SilentLogger
+from tests.support import SilentLogger, classify_turn, diagnose_turn, propose_turn, postgres_chat
 
 POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
-
-_ids = itertools.count()
 
 
 class FakeDocker:
@@ -60,64 +57,6 @@ class FakeVictoriaMetrics:
         return Observation(source="victoriametrics", ok=True, payload="pg_up = 0")
 
 
-def tool_call(tool: str, **arguments: object) -> ToolCall:
-    return ToolCall(id=f"call-{next(_ids)}", name=tool, arguments=dict(arguments))
-
-
-def classify_turn(kind: str = "diagnose", *runbooks: str) -> ScriptedTurn:
-    return ScriptedTurn(
-        content=json.dumps(
-            {"question_kind": kind, "runbooks": list(runbooks)},
-            ensure_ascii=False,
-        )
-    )
-
-
-def diagnose_turn() -> ScriptedTurn:
-    return ScriptedTurn(
-        content=json.dumps(
-            {
-                "hypothesis": "Контейнер нездоров.",
-                "confidence": 0.9,
-                "unknown": "",
-                "report": "Postgres рвёт соединения.",
-            },
-            ensure_ascii=False,
-        )
-    )
-
-
-def propose_turn(target: str | None) -> ScriptedTurn:
-    action = (
-        None
-        if target is None
-        else {
-            "tool": "restart",
-            "target": target,
-            "reason": "контейнер нездоров",
-            "risk": "рестарт рвёт активные соединения",
-        }
-    )
-    return ScriptedTurn(
-        content=json.dumps(
-            {"action": action, "report": "Нужен рестарт."}, ensure_ascii=False
-        )
-    )
-
-
-def postgres_chat(target: str | None = "gitea") -> FakeChatModel:
-    return FakeChatModel(
-        [
-            classify_turn(),
-            ScriptedTurn(tool_calls=[tool_call("docker_inspect", name="gitea")]),
-            ScriptedTurn(content="Факты собраны."),
-            diagnose_turn(),
-            propose_turn(target),
-            ScriptedTurn(content="Было: unhealthy. Сделали: рестарт. Стало: healthy."),
-        ]
-    )
-
-
 def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     return build_graph(
         deps=GraphDeps(
@@ -146,7 +85,7 @@ def graph_without_proposal() -> Any:
     chat = FakeChatModel(
         [
             classify_turn(),
-            ScriptedTurn(content="Факты собраны."),
+            AIMessage(content="Факты собраны."),
             diagnose_turn(),
             propose_turn(None),
         ]

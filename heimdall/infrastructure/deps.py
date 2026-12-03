@@ -8,9 +8,10 @@ from typing import Any, Self
 import aiohttp
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langchain_gigachat import GigaChat
+from langchain_core.language_models import BaseChatModel
 
 from heimdall.application.protocols import (
-    ChatModel,
     Docker,
     Embedder,
     Logger,
@@ -21,7 +22,6 @@ from heimdall.application.protocols import (
 
 from .aiohttp import DockerClient, GigaChatClient, LokiClient, VictoriaMetricsClient
 from .embedders import GigaChatEmbedder, LocalEmbedder, load_sentence_transformer
-from .llms import GigaChatChatModel
 from .logger import get_logger
 from .settings import Settings
 from .store import PgVectorStore
@@ -31,7 +31,7 @@ from .store import PgVectorStore
 class GraphDeps:
     retriever: VectorStore
     embedder: Embedder
-    chat: ChatModel
+    chat: BaseChatModel
     docker: Docker
     loki: Loki
     vm: VictoriaMetrics
@@ -85,8 +85,14 @@ class Container:
         return get_logger(self._settings)
 
     @cached_property
-    def chat(self) -> ChatModel:
-        return GigaChatChatModel(self._settings, self._gigachat, self.logger)
+    def chat(self) -> BaseChatModel:
+        return GigaChat(
+            credentials=self._settings.gigachat_credentials,
+            base_url=self._settings.gigachat_base_url,
+            model=self._settings.gigachat_chat_model,
+            scope=self._settings.gigachat_scope,
+            verify_ssl_certs=self._settings.gigachat_verify_ssl,
+        )
 
     @cached_property
     def docker(self) -> Docker:

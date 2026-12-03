@@ -1,9 +1,10 @@
 import json
 
 import pytest
+from langchain_core.messages import AIMessage
 from heimdall.infrastructure.graph.nodes.propose import propose
 from heimdall.infrastructure.graph.state import GraphState
-from heimdall.infrastructure.llms import FakeChatModel, ScriptedTurn
+from heimdall.infrastructure.llms import FakeChatModel
 
 _DOWN = '{"State": {"Status": "exited", "ExitCode": 1}}'
 _RUNNING = '{"State": {"Status": "running", "OOMKilled": true, "ExitCode": 137}}'
@@ -80,7 +81,7 @@ async def _propose(
         },
         ensure_ascii=False,
     )
-    node = propose(FakeChatModel([ScriptedTurn(content=body)]))
+    node = propose(FakeChatModel(responses=[AIMessage(content=body)]))
     return await node(_state(observations))
 
 

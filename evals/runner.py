@@ -22,7 +22,7 @@ class EvalsRunner:
             print(f"\nPASS {case['id']}")
 
     async def run_case(self, case: dict) -> dict:
-        chat = FakeChatModel(script_to_turns(case["script"]))
+        chat = FakeChatModel(responses=script_to_turns(case["script"]))
         graph = await make_graph(chat, docker=FakeDocker(), loki=FakeLoki(), vm=FakeVictoriaMetrics())
         cfg = {"configurable": {"thread_id": case["id"]}}
         expect = case["expect"]

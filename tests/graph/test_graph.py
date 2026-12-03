@@ -1,20 +1,22 @@
 import itertools
 import json
-from pathlib import Path
 from typing import Any
+from pathlib import Path
+
+from langchain_core.messages import AIMessage
+from langchain_core.tools import BaseTool
 
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
-from heimdall.application.models import ToolCall, ToolSpec
 from heimdall.domain.models import Chunk, Observation
 from heimdall.infrastructure.deps import GraphDeps
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import build_graph
-from heimdall.infrastructure.llms import FakeChatModel, ScriptedTurn
+from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
-from tests.support import SilentLogger
+from tests.support import SilentLogger, text_turn, classify_turn, diagnose_turn, propose_turn, postgres_chat, tool_call, investigate_turns, answer_turn
 
 POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
 TRAEFIK_QUESTION = "Почему не открывается сервис за traefik?"
@@ -96,67 +98,6 @@ class BrokenEmbedder:
         raise EmbeddingsUnavailable("503 embeddings down")
 
 
-def tool_call(tool: str, **arguments: object) -> ToolCall:
-    return ToolCall(id=f"call-{next(_ids)}", name=tool, arguments=dict(arguments))
-
-
-def text_turn(content: str) -> ScriptedTurn:
-    return ScriptedTurn(content=content)
-
-
-def classify_turn(kind: str = "diagnose", *runbooks: str) -> ScriptedTurn:
-    return text_turn(
-        json.dumps(
-            {"question_kind": kind, "runbooks": list(runbooks)},
-            ensure_ascii=False,
-        )
-    )
-
-
-def answer_turn(report: str) -> ScriptedTurn:
-    return text_turn(json.dumps({"report": report}, ensure_ascii=False))
-
-
-def investigate_turns(*calls: ToolCall) -> list[ScriptedTurn]:
-    return [ScriptedTurn(tool_calls=list(calls)), text_turn("Факты собраны.")]
-
-
-def diagnose_turn(
-    confidence: object,
-    *,
-    fenced: bool = False,
-    report: str = "Контейнер нездоров.",
-) -> ScriptedTurn:
-    payload = json.dumps(
-        {
-            "hypothesis": "Контейнер нездоров и рвёт соединения.",
-            "confidence": confidence,
-            "unknown": "метрики exporter недоступны",
-            "report": report,
-        },
-        ensure_ascii=False,
-    )
-    if fenced:
-        payload = f"```json\n{payload}\n```"
-    return text_turn(payload)
-
-
-def propose_turn(target: str | None, *, report: str = "Нужен рестарт.") -> ScriptedTurn:
-    action = (
-        None
-        if target is None
-        else {
-            "tool": "restart",
-            "target": target,
-            "reason": "контейнер нездоров",
-            "risk": "рестарт рвёт активные соединения",
-        }
-    )
-    return text_turn(
-        json.dumps({"action": action, "report": report}, ensure_ascii=False)
-    )
-
-
 async def make_graph(
     chat: FakeChatModel,
     *,
@@ -211,31 +152,17 @@ async def run_until_interrupt(
 
 
 def tool_names(chat: FakeChatModel) -> list[list[str]]:
-    names: list[list[str]] = []
+    out: list[list[str]] = []
     for call in chat.calls:
-        specs = call["tools"]
-        if specs is None:
-            names.append([])
+        tools = call["tools"]
+        if tools is None:
+            out.append([])
             continue
-        assert isinstance(specs, list)
-        names.append([spec.name for spec in specs if isinstance(spec, ToolSpec)])
-    return names
-
-
-def postgres_chat() -> FakeChatModel:
-    return FakeChatModel(
-        [
-            classify_turn(),
-            *investigate_turns(
-                tool_call("docker_inspect", name="gitea"),
-                tool_call("loki_query", query='{container="postgres"}'),
-                tool_call("vm_query", query="pg_up"),
-            ),
-            diagnose_turn(0.9, fenced=True),
-            propose_turn("gitea"),
-            text_turn("Было: unhealthy. Сделали: рестарт. Стало: healthy."),
-        ]
-    )
+        out.append([
+            t.name for t in tools
+            if isinstance(t, BaseTool) or hasattr(t, "name")
+        ])
+    return out
 
 
 @pytest.mark.asyncio
@@ -460,7 +387,7 @@ async def test_investigate_history_keeps_assistant_tool_calls_before_results() -
     chat = FakeChatModel(
         [
             classify_turn(),
-            ScriptedTurn(tool_calls=[inspect]),
+            AIMessage(content="", tool_calls=[inspect]),
             text_turn("Факты собраны."),
             diagnose_turn(0.8),
             propose_turn(None, report="Нужна ручная проверка."),
@@ -477,12 +404,13 @@ async def test_investigate_history_keeps_assistant_tool_calls_before_results() -
 
     second_round = chat.calls[2]["messages"]
     assert isinstance(second_round, list)
-    roles = [message.role for message in second_round]
-    assistant_index = roles.index("assistant")
-    tool_index = roles.index("tool")
-    assert assistant_index < tool_index
-    assert second_round[assistant_index].tool_calls == [inspect]
-    assert second_round[tool_index].tool_call_id == inspect.id
+    types = [message.type for message in second_round]
+    ai_index = types.index("ai")
+    tool_index = types.index("tool")
+    assert ai_index < tool_index
+    assert second_round[ai_index].tool_calls[0]["name"] == inspect["name"]
+    assert second_round[ai_index].tool_calls[0]["args"] == inspect["args"]
+    assert second_round[tool_index].tool_call_id == inspect["id"]
     assert second_round[tool_index].name == "docker_inspect"
 
 
@@ -494,7 +422,8 @@ async def test_investigate_executes_at_most_four_tools_in_one_turn() -> None:
     chat = FakeChatModel(
         [
             classify_turn(),
-            ScriptedTurn(
+            AIMessage(
+                content="",
                 tool_calls=[
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
@@ -524,16 +453,18 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
     docker = FakeDocker()
     loki = FakeLoki()
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn(),
-            ScriptedTurn(
+            AIMessage(
+                content="",
                 tool_calls=[
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
                 ]
             ),
-            ScriptedTurn(
+            AIMessage(
+                content="",
                 tool_calls=[
                     tool_call("loki_query", query='{container="postgres"}'),
                     tool_call("loki_query", query='{container="traefik"}'),
@@ -563,7 +494,7 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
 async def test_forbidden_restart_is_dropped() -> None:
     docker = FakeDocker()
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn(),
             *investigate_turns(tool_call("docker_logs", name="traefik")),
             diagnose_turn(0.8),
@@ -588,7 +519,7 @@ async def test_forbidden_restart_is_dropped() -> None:
 async def test_traefik_backend_restart_is_proposed_for_gitea() -> None:
     docker = FakeDocker()
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn(),
             *investigate_turns(
                 tool_call("docker_logs", name="traefik"),
@@ -619,7 +550,7 @@ async def test_traefik_backend_restart_is_proposed_for_gitea() -> None:
 @pytest.mark.asyncio
 async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn(),
             *investigate_turns(
                 tool_call("docker_inspect", name="postgres"),
@@ -658,7 +589,7 @@ async def test_graph_loads_named_runbook_without_embeddings(
         tmp_path,
     )
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn("diagnose", "postgres.md"),
             *investigate_turns(
                 tool_call("docker_inspect", name="postgres"),
@@ -706,7 +637,7 @@ async def test_preflight_runs_disk_fence_before_investigate(
     )
     docker = FakeDocker()
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn("diagnose", "demo.md"),
             text_turn("Предварительное наблюдение уже в контексте."),
             diagnose_turn(0.8),
@@ -753,7 +684,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
     )
     docker = FakeDocker()
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn("diagnose", "demo.md"),
             *investigate_turns(tool_call("docker_ps")),
             diagnose_turn(0.1),
@@ -783,7 +714,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
 @pytest.mark.asyncio
 async def test_invalid_confidence_falls_back_to_default() -> None:
     chat = FakeChatModel(
-        [
+        responses=[
             classify_turn(),
             *investigate_turns(tool_call("docker_ps")),
             diagnose_turn("не знаю"),

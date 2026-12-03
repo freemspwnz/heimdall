@@ -1,4 +1,6 @@
-from heimdall.application.models import ToolSpec
+from langchain_core.tools import tool, BaseTool
+from heimdall.domain.models import Observation
+from heimdall.application.protocols import Docker, Loki, VictoriaMetrics
 
 LOKI_QUERY = "loki_query"
 VM_QUERY = "vm_query"
@@ -6,56 +8,30 @@ DOCKER_PS = "docker_ps"
 DOCKER_INSPECT = "docker_inspect"
 DOCKER_LOGS = "docker_logs"
 
-READ_TOOLS: list[ToolSpec] = [
-    ToolSpec(
-        name=LOKI_QUERY,
-        description="Прочитать логи из Loki по запросу LogQL.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "LogQL-запрос"},
-                "since": {"type": "string", "description": "окно, например 15m"},
-            },
-            "required": ["query"],
-        },
-    ),
-    ToolSpec(
-        name=VM_QUERY,
-        description="Прочитать метрики из VictoriaMetrics по запросу MetricsQL.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "MetricsQL-запрос"},
-            },
-            "required": ["query"],
-        },
-    ),
-    ToolSpec(
-        name=DOCKER_PS,
-        description="Список контейнеров и их состояние.",
-        parameters={"type": "object", "properties": {}, "required": []},
-    ),
-    ToolSpec(
-        name=DOCKER_INSPECT,
-        description="Подробное состояние одного контейнера.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "name": {"type": "string", "description": "имя контейнера"},
-            },
-            "required": ["name"],
-        },
-    ),
-    ToolSpec(
-        name=DOCKER_LOGS,
-        description="Хвост логов одного контейнера.",
-        parameters={
-            "type": "object",
-            "properties": {
-                "name": {"type": "string", "description": "имя контейнера"},
-                "tail": {"type": "integer", "description": "сколько строк"},
-            },
-            "required": ["name"],
-        },
-    ),
-]
+def build_read_tools(docker: Docker, loki: Loki, vm: VictoriaMetrics) -> list[BaseTool]:
+    @tool
+    async def loki_query(query: str, since: str = "15m") -> Observation:
+        """Прочитать логи из Loki по запросу LogQL."""
+        return await loki.query(query, since=since)
+    
+    @tool
+    async def vm_query(query: str) -> Observation:
+        """Прочитать метрики из VictoriaMetrics по запросу MetricsQL."""
+        return await vm.query(query)
+    
+    @tool
+    async def docker_ps() -> Observation:
+        """Список контейнеров и их состояние."""
+        return await docker.ps()
+    
+    @tool
+    async def docker_inspect(name: str) -> Observation:
+        """Подробное состояние одного контейнера."""
+        return await docker.inspect(name)
+    
+    @tool
+    async def docker_logs(name: str, tail: int = 100) -> Observation:
+        """Хвост логов одного контейнера."""
+        return await docker.logs(name, tail=tail)
+
+    return [loki_query, vm_query, docker_ps, docker_inspect, docker_logs]
