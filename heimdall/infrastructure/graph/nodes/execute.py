@@ -1,7 +1,9 @@
+from dataclasses import asdict
+
 from heimdall.application.protocols import Docker
 
 from ..state import GraphState, StateUpdate
-from .utils import _observation_dict, _text
+from .utils import _text
 
 
 class execute:
@@ -13,4 +15,4 @@ class execute:
         if state.get("human_decision") != "yes" or action is None:
             return {}
         observation = await self._docker.restart(_text(action.get("target")))
-        return {"execution_result": _observation_dict(observation)}
+        return {"execution_result": asdict(observation)}

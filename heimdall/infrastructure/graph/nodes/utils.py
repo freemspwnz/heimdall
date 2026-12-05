@@ -1,16 +1,7 @@
-import json
-from dataclasses import asdict
-
-from heimdall.domain.models import Observation
-
 from ..prompts import COVERAGE_NOTE, EMPTY_REPORT
 from ..state import GraphState
 
 EMPTY_PAYLOADS = frozenset({"no streams", "no data"})
-
-
-def _observation_dict(observation: Observation) -> dict[str, object]:
-    return asdict(observation)
 
 
 def _context(
@@ -100,27 +91,6 @@ def _append(text: str, note: str) -> str:
     if note in text:
         return text
     return f"{text}\n{note}".strip()
-
-
-def _parse_json_object(content: str | None) -> dict[str, object]:
-    if not content:
-        return {}
-    text = _strip_fences(content.strip())
-    try:
-        parsed: object = json.loads(text)
-    except json.JSONDecodeError:
-        return {}
-    if not isinstance(parsed, dict):
-        return {}
-    return {str(key): value for key, value in parsed.items()}
-
-
-def _strip_fences(text: str) -> str:
-    if not text.startswith("```"):
-        return text
-    lines = text.splitlines()
-    body = lines[1:-1] if lines[-1].strip().startswith("```") else lines[1:]
-    return "\n".join(body).strip()
 
 
 def _text(value: object) -> str:

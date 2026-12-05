@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from heimdall.application.protocols import ChatModel, Docker
@@ -8,7 +9,6 @@ from .utils import (
     _context,
     _facts_block,
     _final_report,
-    _observation_dict,
     _text,
 )
 
@@ -23,8 +23,8 @@ class verify:
         target = _text(action.get("target"))
         observations = list(state.get("observations") or [])
         if target:
-            observations.append(_observation_dict(await self._docker.inspect(target)))
-            observations.append(_observation_dict(await self._docker.logs(target)))
+            observations.append(asdict(await self._docker.inspect(target)))
+            observations.append(asdict(await self._docker.logs(target)))
         response = await self._chat.ainvoke(
             [
                 SystemMessage(content=VERIFY_SYSTEM),

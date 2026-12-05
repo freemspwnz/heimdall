@@ -1,9 +1,10 @@
+from dataclasses import asdict
+
 from heimdall.application.protocols import Logger
 from heimdall.domain.models import Observation
 
 from ..state import GraphState, StateUpdate
 from ..tools import Tools
-from .utils import _observation_dict
 
 
 class preflight:
@@ -27,7 +28,7 @@ class preflight:
             for kind, body_lines in jobs:
                 if kind == "unclosed":
                     observations.append(
-                        _observation_dict(
+                        asdict(
                             Observation(
                                 source="heimdall-calls",
                                 ok=False,
@@ -43,7 +44,7 @@ class preflight:
                     parsed = self._parse_call_line(line)
                     if parsed is None:
                         observations.append(
-                            _observation_dict(
+                            asdict(
                                 Observation(
                                     source="heimdall-calls",
                                     ok=False,
@@ -75,7 +76,7 @@ class preflight:
                             error=str(exc),
                             tool=name,
                         )
-                    observations.append(_observation_dict(obs))
+                    observations.append(asdict(obs))
         return {"retrieved_chunks": chunks_out, "observations": observations}
 
     @staticmethod
