@@ -1,11 +1,18 @@
+from typing import Literal
+
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
 
 from heimdall.application.protocols import ChatModel, Logger
-from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND, QUESTION_KINDS
+from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
 
 from ..prompts import CLASSIFY_SYSTEM
 from ..state import GraphState, StateUpdate
-from .utils import _parse_json_object, _text
+
+
+class ClassifyResult(BaseModel):
+    question_kind: Literal["meta", "status", "diagnose", "action"]
+    runbooks: list[str] = []
 
 
 class classify:
@@ -19,7 +26,9 @@ class classify:
         kind = DEFAULT_QUESTION_KIND
         runbooks: list[str] = []
         try:
-            response = await self._chat.ainvoke(
+            response: ClassifyResult = await self._chat.with_structured_output(
+                ClassifyResult, method="json_schema"
+            ).ainvoke(
                 [
                     SystemMessage(content=CLASSIFY_SYSTEM),
                     HumanMessage(content=_user(state["question"], catalog)),
@@ -29,21 +38,8 @@ class classify:
         except Exception:
             self._logger.exception("classify failed; defaulting to diagnose")
         else:
-            content = (
-                response.content
-                if isinstance(response.content, str)
-                else str(response.content or "")
-            )
-            parsed = _parse_json_object(content)
-            selected = _selected(parsed.get("runbooks"), names)
-            if selected is None:
-                kind = DEFAULT_QUESTION_KIND
-                runbooks = []
-            else:
-                raw_kind = _text(parsed.get("question_kind"))
-                if raw_kind in QUESTION_KINDS:
-                    kind = raw_kind
-                runbooks = selected
+            kind = response.question_kind
+            runbooks = _selected(response.runbooks, names)
         self._logger.info("question_kind={}", kind)
         return {"question_kind": kind, "runbooks": runbooks}
 
@@ -96,13 +92,11 @@ def _user(question: str, catalog: list[tuple[str, str]]) -> str:
     return f"Вопрос: {question}\n\nКаталог:\n\n{body}"  # noqa: RUF001
 
 
-def _selected(raw: object, names: set[str]) -> list[str] | None:
-    if not isinstance(raw, list):
-        return None
+def _selected(raw: list[str], names: set[str]) -> list[str]:
     chosen: list[str] = []
     seen: set[str] = set()
     for item in raw:
-        if not isinstance(item, str) or item not in names or item in seen:
+        if item not in names or item in seen:
             continue
         seen.add(item)
         chosen.append(item)

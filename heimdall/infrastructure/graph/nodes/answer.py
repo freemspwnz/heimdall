@@ -1,10 +1,15 @@
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
 
 from heimdall.application.protocols import ChatModel
 
 from ..prompts import ANSWER_SYSTEM
 from ..state import GraphState, StateUpdate
-from .utils import _context, _final_report, _parse_json_object, _text
+from .utils import _context, _final_report
+
+
+class AnswerResult(BaseModel):
+    report: str = ""
 
 
 class answer:
@@ -12,18 +17,15 @@ class answer:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        response = await self._chat.ainvoke(
-            [
-                SystemMessage(content=ANSWER_SYSTEM),
-                HumanMessage(content=_context(state)),
-            ],
-            config={"tags": ["answer"], "metadata": {"node": "answer"}},
+        response: AnswerResult = await (
+            self._chat
+            .with_structured_output(AnswerResult, method="json_schema")
+            .ainvoke(
+                [
+                    SystemMessage(content=ANSWER_SYSTEM),
+                    HumanMessage(content=_context(state)),
+                ],
+                config={"tags": ["answer"], "metadata": {"node": "answer"}},
+            )
         )
-        content = (
-            response.content
-            if isinstance(response.content, str)
-            else str(response.content or "")
-        )
-        data = _parse_json_object(content)
-        report = _text(data.get("report"))
-        return {"report": _final_report(state, report)}
+        return {"report": _final_report(state, response.report)}

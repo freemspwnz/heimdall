@@ -1,8 +1,10 @@
 import json
 import re
 from dataclasses import asdict
+from typing import Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
 
 from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Action
@@ -11,7 +13,19 @@ from ...constants import NEVER_RESTART
 from ..prompts import PROPOSE_SYSTEM
 from ..state import GraphState, StateUpdate
 from ..tools.registry import DOCKER_INSPECT
-from .utils import _context, _final_report, _parse_json_object, _text
+from .utils import _context, _final_report
+
+
+class ActionOut(BaseModel):
+    tool: Literal["restart"]
+    target: str
+    reason: str
+    risk: str
+
+
+class ProposeResult(BaseModel):
+    action: ActionOut | None
+    report: str = ""
 
 
 class propose:
@@ -25,42 +39,34 @@ class propose:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        response = await self._chat.ainvoke(
+        response: ProposeResult = await self._chat.with_structured_output(
+            ProposeResult, method="json_schema"
+        ).ainvoke(
             [
                 SystemMessage(content=PROPOSE_SYSTEM),
                 HumanMessage(content=_context(state)),
             ],
             config={"tags": ["propose"], "metadata": {"node": "propose"}},
         )
-        content = (
-            response.content
-            if isinstance(response.content, str)
-            else str(response.content or "")
-        )
-        data = _parse_json_object(content)
-        report = _text(data.get("report")) or _text(state.get("report"))
-        action = self._parse_action(data.get("action"))
+        report = response.report
+        out = response.action
         observations = state.get("observations") or []
-        if action is None or not self._container_is_down(observations, action.target):
-            return {"proposed_action": None, "report": _final_report(state, report)}
-        return {"proposed_action": asdict(action), "report": report or None}
 
-    @staticmethod
-    def _parse_action(value: object) -> Action | None:
-        if not isinstance(value, dict):
-            return None
-        tool = _text(value.get("tool")) or "restart"
-        if tool != "restart":
-            return None
-        target = _text(value.get("target"))
-        if not target or target in NEVER_RESTART:
-            return None
-        return Action(
-            tool=tool,
-            target=target,
-            reason=_text(value.get("reason")),
-            risk=_text(value.get("risk")),
+        if (
+            out is None
+            or not out.target
+            or out.target in NEVER_RESTART
+            or not self._container_is_down(observations, out.target)
+        ):
+            return {"proposed_action": None, "report": _final_report(state, report)}
+
+        action = Action(
+            tool=out.tool,
+            target=out.target,
+            reason=out.reason,
+            risk=out.risk,
         )
+        return {"proposed_action": asdict(action), "report": report or None}
 
     @classmethod
     def _container_is_down(

@@ -1,11 +1,19 @@
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel, Field
 
 from heimdall.application.protocols import ChatModel
 
 from ...constants import DEFAULT_CONFIDENCE
 from ..prompts import DIAGNOSE_SYSTEM
 from ..state import GraphState, StateUpdate
-from .utils import _append, _context, _parse_json_object, _text
+from .utils import _append, _context
+
+
+class DiagnoseResult(BaseModel):
+    hypothesis: str
+    confidence: float = Field(ge=0, le=1)
+    unknown: str = ""
+    report: str = ""
 
 
 class diagnose:
@@ -13,26 +21,21 @@ class diagnose:
         self._chat = chat
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        response = await self._chat.ainvoke(
+        response: DiagnoseResult = await self._chat.with_structured_output(
+            DiagnoseResult, method="json_schema"
+        ).ainvoke(
             [
                 SystemMessage(content=DIAGNOSE_SYSTEM),
                 HumanMessage(content=_context(state)),
             ],
             config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
         )
-        content = (
-            response.content
-            if isinstance(response.content, str)
-            else str(response.content or "")
-        )
-        data = _parse_json_object(content)
-        report = _text(data.get("report"))
-        unknown = _text(data.get("unknown"))
-        if unknown:
-            report = _append(report, f"Не проверено: {unknown}")  # noqa: RUF001
+        report = response.report
+        if response.unknown:
+            report = _append(report, f"Не проверено: {response.unknown}")  # noqa: RUF001
         return {
-            "hypothesis": _text(data.get("hypothesis")) or None,
-            "confidence": self._confidence(data.get("confidence")),
+            "hypothesis": response.hypothesis or None,
+            "confidence": self._confidence(response.confidence),
             "report": report or None,
         }
 
