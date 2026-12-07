@@ -73,6 +73,7 @@ line-length = 88
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF"]
+ignore = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -149,7 +149,7 @@ async def test_gigachat_chat_logs_request_and_response() -> None:
 
 @pytest.mark.asyncio
 async def test_diagnose_logs_full_content_and_investigate_truncates() -> None:
-    body = "А" * 180 + "\nхвост"  # noqa: RUF001
+    body = "А" * 180 + "\nхвост"
     inner = MagicMock()
     inner.model = "GigaChat-3-Ultra"
     inner.ainvoke = AsyncMock(return_value=AIMessage(content=body))
@@ -169,7 +169,7 @@ async def test_diagnose_logs_full_content_and_investigate_truncates() -> None:
         config={"metadata": {"node": "investigate"}},
     )
 
-    flat = "А" * 180 + " хвост"  # noqa: RUF001
+    flat = "А" * 180 + " хвост"
     assert recorded.lines[1] == f"model response tool_calls= content={flat}"
     assert recorded.lines[3] == f"model response tool_calls= content={flat}"
     assert recorded.lines[5] == ("model response tool_calls= content=" + flat[:160])

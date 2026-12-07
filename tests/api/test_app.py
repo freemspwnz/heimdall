@@ -22,7 +22,7 @@ from tests.support import (
     propose_turn,
 )
 
-POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
+POSTGRES_QUESTION = "Что с postgres?"
 
 
 class FakeDocker:

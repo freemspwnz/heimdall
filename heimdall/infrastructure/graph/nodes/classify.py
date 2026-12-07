@@ -1,7 +1,7 @@
 from typing import Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from heimdall.application.protocols import ChatModel, Logger
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
@@ -11,8 +11,21 @@ from ..state import GraphState, StateUpdate
 
 
 class ClassifyResult(BaseModel):
-    question_kind: Literal["meta", "status", "diagnose", "action"]
-    runbooks: list[str] = []
+    question_kind: Literal["meta", "status", "diagnose", "action"] = Field(
+        description=(
+            "meta — возможности агента, инвентарь, «что видишь», без починки; "
+            "status — текущее состояние сервиса или хоста; "
+            "diagnose — почему сломано / что не так / разбор причины; "
+            "action — просьба что-то сделать (например рестарт)"
+        )
+    )
+    runbooks: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Имена файлов из каталога, скопированные символ в символ; "
+            "пустой список, если вопрос ни про один файл; несколько имён допустимы"
+        ),
+    )
 
 
 class classify:
@@ -89,7 +102,7 @@ def _catalog_block(name: str, text: str) -> str:
 
 def _user(question: str, catalog: list[tuple[str, str]]) -> str:
     body = "\n\n".join(block for _name, block in catalog)
-    return f"Вопрос: {question}\n\nКаталог:\n\n{body}"  # noqa: RUF001
+    return f"Вопрос: {question}\n\nКаталог:\n\n{body}"
 
 
 def _selected(raw: list[str], names: set[str]) -> list[str]:

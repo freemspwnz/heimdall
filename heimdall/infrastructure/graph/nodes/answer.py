@@ -1,5 +1,5 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from heimdall.application.protocols import ChatModel
 
@@ -9,7 +9,10 @@ from .utils import _context, _final_report
 
 
 class AnswerResult(BaseModel):
-    report: str = ""
+    report: str = Field(
+        default="",
+        description="Одно-три предложения по-русски: ответ по фактам и знаниям",
+    )
 
 
 class answer:

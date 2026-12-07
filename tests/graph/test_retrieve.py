@@ -12,7 +12,7 @@ from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.store import InMemoryVectorStore
 from tests.support import RecordingLogger, SilentLogger
 
-QUESTION = "что с alpha?"  # noqa: RUF001
+QUESTION = "что с alpha?"
 
 
 class RecordingStore(InMemoryVectorStore):
@@ -233,6 +233,6 @@ async def test_retrieve_logs_question_and_source_names(
     recorded = RecordingLogger()
     await retrieve(RecordingStore(), FakeEmbedder(), recorded)(_state(["alpha.md"]))
     assert recorded.lines == [
-        "question что с alpha?",  # noqa: RUF001
+        "question что с alpha?",
         "sources=runbooks/alpha.md",
     ]

@@ -4,7 +4,7 @@ from heimdall.domain.models import Chunk
 from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
 from heimdall.infrastructure.store import InMemoryVectorStore
 
-POSTGRES_QUERY = "Что с postgres?"  # noqa: RUF001
+POSTGRES_QUERY = "Что с postgres?"
 
 inventory = """# Inventory
 

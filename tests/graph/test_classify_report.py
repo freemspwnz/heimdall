@@ -57,7 +57,7 @@ POSTGRES = (
     "между заголовком и секцией\n"
     "\n"
     "## Когда\n"
-    "что с базой?\n"  # noqa: RUF001
+    "что с базой?\n"
     "\n"
     "## Куда смотреть\n"
     "docker inspect postgres\n"
@@ -132,7 +132,7 @@ async def test_answer_writes_report_from_notes() -> None:
         responses=[
             AIMessage(
                 content=json.dumps(
-                    {"report": "В метриках видны postgres и loki."},  # noqa: RUF001
+                    {"report": "В метриках видны postgres и loki."},
                     ensure_ascii=False,
                 )
             )
@@ -201,7 +201,7 @@ async def test_classify_catalog_sends_name_title_and_first_section(
     assert user.index("postgres.md") < user.index("tunnel.md")
     assert "# Postgres: база" in user
     assert "## Когда" in user
-    assert "что с базой?" in user  # noqa: RUF001
+    assert "что с базой?" in user
     assert "между заголовком и секцией" not in user
     assert "docker inspect postgres" not in user
     assert "skip.md" not in user

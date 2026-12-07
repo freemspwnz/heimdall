@@ -27,7 +27,7 @@ from tests.support import (
     tool_call,
 )
 
-POSTGRES_QUESTION = "Что с postgres?"  # noqa: RUF001
+POSTGRES_QUESTION = "Что с postgres?"
 TRAEFIK_QUESTION = "Почему не открывается сервис за traefik?"
 LOKI_QUESTION = "Почему в логах ничего нет?"
 
@@ -316,8 +316,8 @@ async def test_status_path_answers_without_hitl() -> None:
     chat = FakeChatModel(
         [
             classify_turn("status"),
-            text_turn("В метриках и логах видны postgres и loki."),  # noqa: RUF001
-            answer_turn("В метриках и логах видны postgres и loki."),  # noqa: RUF001
+            text_turn("В метриках и логах видны postgres и loki."),
+            answer_turn("В метриках и логах видны postgres и loki."),
         ]
     )
     graph = await make_graph(
@@ -332,11 +332,11 @@ async def test_status_path_answers_without_hitl() -> None:
     )
     assert final["question_kind"] == "status"
     assert final["investigate_rounds"] == 1
-    assert final["investigation_notes"] == "В метриках и логах видны postgres и loki."  # noqa: RUF001
+    assert final["investigation_notes"] == "В метриках и логах видны postgres и loki."
     assert final.get("proposed_action") is None
     assert final.get("human_decision") is None
     assert "postgres" in (final["report"] or "")
-    assert "Нет информации о текущем состоянии" not in (final["report"] or "")  # noqa: RUF001
+    assert "Нет информации о текущем состоянии" not in (final["report"] or "")
     # classify=0, investigate=1, answer=2
     answer_messages = chat.calls[2]["messages"]
     assert isinstance(answer_messages, list)
@@ -636,7 +636,7 @@ async def test_preflight_runs_disk_fence_before_investigate(
         "```heimdall-calls\n"
         "docker_inspect name=postgres\n"
         "```\n"
-        "Сопоставить результат с симптомами."  # noqa: RUF001
+        "Сопоставить результат с симптомами."
     )
     (tmp_path / "demo.md").write_text(body, encoding="utf-8")
     monkeypatch.setattr(
