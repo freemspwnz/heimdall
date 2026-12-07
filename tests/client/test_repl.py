@@ -8,13 +8,14 @@ from typing import Any
 
 import pytest
 import uvicorn
+from heimdall.application.use_cases import Decide, Ingest, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
-from heimdall.presentation.api.app import create_app
+from heimdall.presentation.api import FastAPIDeps, create_app
 from heimdall.presentation.cli.repl import AGENT_UNAVAILABLE, ASK_FAILED, run_repl
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
@@ -76,12 +77,23 @@ def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     )
 
 
-def _app(graph: LangGraphRunner) -> Any:
+def _app(
+    graph: LangGraphRunner,
+    *,
+    knowledge_dir: Path | None = None,
+) -> Any:
+    store = InMemoryVectorStore()
+    embedder = FakeEmbedder()
     return create_app(
-        graph=graph,
-        store=InMemoryVectorStore(),
-        embedder=FakeEmbedder(),
-        knowledge_dir=Path("docs/knowledge"),
+        deps=FastAPIDeps(
+            ingest=Ingest(
+                knowledge_dir or Path("docs/knowledge"),
+                store,
+                embedder,
+            ),
+            decide=Decide(graph),
+            investigate=Investigate(graph),
+        )
     )
 
 
@@ -366,10 +378,8 @@ async def test_repl_ingest_prints_chunk_count(
     knowledge = tmp_path / "knowledge"
     knowledge.mkdir()
     (knowledge / "inventory.md").write_text("# lab\n\npostgres\n", encoding="utf-8")
-    app = create_app(
-        graph=LangGraphRunner(graph_without_proposal()),
-        store=InMemoryVectorStore(),
-        embedder=FakeEmbedder(),
+    app = _app(
+        LangGraphRunner(graph_without_proposal()),
         knowledge_dir=knowledge,
     )
     answers: Iterator[str] = iter(["ingest", "exit"])
@@ -392,10 +402,8 @@ async def test_repl_ingest_reports_missing_directory(
     serve_app: Callable[[Any], AsyncIterator[str]],
     tmp_path: Path,
 ) -> None:
-    app = create_app(
-        graph=LangGraphRunner(graph_without_proposal()),
-        store=InMemoryVectorStore(),
-        embedder=FakeEmbedder(),
+    app = _app(
+        LangGraphRunner(graph_without_proposal()),
         knowledge_dir=tmp_path / "missing",
     )
     answers: Iterator[str] = iter(["ingest", "exit"])

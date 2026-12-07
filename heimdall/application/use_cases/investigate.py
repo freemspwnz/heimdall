@@ -4,9 +4,10 @@ from ..models import RunEvent
 from ..protocols import Graph
 
 
-async def investigate(
-    question: str,
-    graph: Graph,
-) -> AsyncIterator[RunEvent]:
-    async for event in graph.start(question):
-        yield event
+class Investigate:
+    def __init__(self, graph: Graph) -> None:
+        self._graph = graph
+
+    async def __call__(self, question: str) -> AsyncIterator[RunEvent]:
+        async for event in self._graph.start(question):
+            yield event

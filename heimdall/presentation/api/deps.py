@@ -1,35 +1,34 @@
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
-from langchain_core.embeddings import Embeddings
 
-from heimdall.application.protocols import Graph, VectorStore
-
-
-def get_graph(request: Request) -> Graph:
-    return cast(Graph, request.app.state.graph)
+from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 
-GraphDep = Annotated[Graph, Depends(get_graph)]
+@dataclass
+class FastAPIDeps:
+    ingest: Ingest
+    decide: Decide
+    investigate: Investigate
 
 
-def get_store(request: Request) -> VectorStore:
-    return cast(VectorStore, request.app.state.store)
+def get_ingest(request: Request) -> Ingest:
+    return cast(Ingest, request.app.state.deps.ingest)
 
 
-StoreDep = Annotated[VectorStore, Depends(get_store)]
+IngestDep = Annotated[Ingest, Depends(get_ingest)]
 
 
-def get_embedder(request: Request) -> Embeddings:
-    return cast(Embeddings, request.app.state.embedder)
+def get_decide(request: Request) -> Decide:
+    return cast(Decide, request.app.state.deps.decide)
 
 
-EmbedderDep = Annotated[Embeddings, Depends(get_embedder)]
+DecideDep = Annotated[Decide, Depends(get_decide)]
 
 
-def get_knowledge_dir(request: Request) -> Path:
-    return cast(Path, request.app.state.knowledge_dir)
+def get_investigate(request: Request) -> Investigate:
+    return cast(Investigate, request.app.state.deps.investigate)
 
 
-KnowledgeDirDep = Annotated[Path, Depends(get_knowledge_dir)]
+InvestigateDep = Annotated[Investigate, Depends(get_investigate)]

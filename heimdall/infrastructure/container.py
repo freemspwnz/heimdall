@@ -12,15 +12,17 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from heimdall.application.protocols import (
     ChatModel,
     Docker,
+    Graph,
     Logger,
     Loki,
     VectorStore,
     VictoriaMetrics,
 )
+from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .aiohttp import DockerClient, LokiClient, VictoriaMetricsClient
 from .embedders import LocalEmbedder, build_giga_embedder, load_sentence_transformer
-from .graph import GraphDeps
+from .graph import GraphDeps, LangGraphRunner, build_graph
 from .llms import build_giga_chat
 from .logger import get_logger
 from .settings import Settings
@@ -99,8 +101,8 @@ class Container:
         return Path(self._settings.knowledge_dir)
 
     @cached_property
-    def graph_deps(self) -> GraphDeps:
-        return GraphDeps(
+    def graph(self) -> Graph:
+        deps = GraphDeps(
             retriever=self.store,
             embedder=self.embedder,
             chat=self.chat,
@@ -109,3 +111,17 @@ class Container:
             vm=self.vm,
             logger=self.logger,
         )
+        raw = build_graph(deps=deps, checkpointer=self.checkpointer)
+        return LangGraphRunner(raw)
+
+    @cached_property
+    def ingest_uc(self) -> Ingest:
+        return Ingest(self.knowledge_dir, self.store, self.embedder)
+
+    @cached_property
+    def decide_uc(self) -> Decide:
+        return Decide(self.graph)
+
+    @cached_property
+    def investigate_uc(self) -> Investigate:
+        return Investigate(self.graph)

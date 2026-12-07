@@ -1,9 +1,9 @@
-from .decide import decide
-from .ingest import ingest
-from .investigate import investigate
+from .decide import Decide
+from .ingest import Ingest
+from .investigate import Investigate
 
 __all__ = [
-    "decide",
-    "ingest",
-    "investigate",
+    "Decide",
+    "Ingest",
+    "Investigate",
 ]

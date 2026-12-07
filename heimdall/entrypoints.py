@@ -5,9 +5,8 @@ from dotenv import load_dotenv
 
 from .infrastructure.aiohttp import AgentClient, make_client_session
 from .infrastructure.container import Container
-from .infrastructure.graph import LangGraphRunner, build_graph
 from .infrastructure.settings import Settings
-from .presentation.api import create_app
+from .presentation.api import FastAPIDeps, create_app
 from .presentation.cli import run_repl
 
 EMBEDDINGS_UNAVAILABLE = "эмбеддинги недоступны"
@@ -19,14 +18,12 @@ async def serve() -> int:
     load_dotenv()
     settings = Settings()
     async with Container.open(settings) as c:
-        graph = build_graph(deps=c.graph_deps, checkpointer=c.checkpointer)
-        runner = LangGraphRunner(graph)
-        app = create_app(
-            graph=runner,
-            store=c.store,
-            embedder=c.embedder,
-            knowledge_dir=c.knowledge_dir,
+        app_deps = FastAPIDeps(
+            ingest=c.ingest_uc,
+            decide=c.decide_uc,
+            investigate=c.investigate_uc,
         )
+        app = create_app(deps=app_deps)
         host, port = settings.parse_listen(settings.heimdall_listen)
         config = uvicorn.Config(app, host=host, port=port, log_config=None)
         server = uvicorn.Server(config)

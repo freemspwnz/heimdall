@@ -7,9 +7,8 @@ from fastapi.responses import StreamingResponse
 
 from heimdall.application.exceptions import KnowledgeUnavailable
 from heimdall.application.models import RunEvent
-from heimdall.application.use_cases import decide, ingest, investigate
 
-from .deps import EmbedderDep, GraphDep, KnowledgeDirDep, StoreDep
+from .deps import DecideDep, IngestDep, InvestigateDep
 from .models import AskBody, ResumeBody
 
 router = APIRouter()
@@ -38,41 +37,39 @@ async def health() -> dict[str, str]:
 
 @router.post("/v1/ingest")
 async def ingest_knowledge(
-    knowledge_dir: KnowledgeDirDep, store: StoreDep, embedder: EmbedderDep
+    ingest: IngestDep,
 ) -> dict[str, int]:
     try:
-        count = await ingest(
-            knowledge_dir,
-            store,
-            embedder,
-        )
+        count = await ingest()
     except KnowledgeUnavailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"count": count}
 
 
 @router.post("/v1/ask")
-async def ask(body: AskBody, graph: GraphDep) -> StreamingResponse:
+async def ask(
+    body: AskBody, investigate: InvestigateDep, decide: DecideDep
+) -> StreamingResponse:
 
     async def event_stream() -> AsyncIterator[bytes]:
         run_id: str | None = None
         try:
-            async for event in investigate(body.question, graph):
+            async for event in investigate(body.question):
                 if event.run_id is not None:
                     run_id = event.run_id
                 yield _sse(event)
         except asyncio.CancelledError:
             # Client disconnected mid-stream (often while waiting on HITL).
             if run_id is not None:
-                await graph.decide(run_id, False)
+                await decide(run_id, False)
             raise
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @router.post("/v1/runs/{run_id}/resume", status_code=204)
-async def resume_run(run_id: str, body: ResumeBody, graph: GraphDep) -> Response:
-    result = await decide(run_id, body.decision, graph)
+async def resume_run(run_id: str, body: ResumeBody, decide: DecideDep) -> Response:
+    result = await decide(run_id, body.decision)
     if result == "unknown":
         raise HTTPException(status_code=404, detail="unknown run")
     if result == "not_waiting":

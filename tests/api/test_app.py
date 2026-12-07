@@ -4,12 +4,13 @@ from typing import Any
 
 import httpx
 import pytest
+from heimdall.application.use_cases import Decide, Ingest, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
-from heimdall.presentation.api.app import create_app
+from heimdall.presentation.api import FastAPIDeps, create_app
 from httpx import ASGITransport
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
@@ -71,12 +72,23 @@ def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     )
 
 
-def _app(graph: LangGraphRunner) -> Any:
+def _app(
+    graph: LangGraphRunner,
+    *,
+    knowledge_dir: Path | None = None,
+) -> Any:
+    store = InMemoryVectorStore()
+    embedder = FakeEmbedder()
     return create_app(
-        graph=graph,
-        store=InMemoryVectorStore(),
-        embedder=FakeEmbedder(),
-        knowledge_dir=Path("docs/knowledge"),
+        deps=FastAPIDeps(
+            ingest=Ingest(
+                knowledge_dir or Path("docs/knowledge"),
+                store,
+                embedder,
+            ),
+            decide=Decide(graph),
+            investigate=Investigate(graph),
+        )
     )
 
 
@@ -207,10 +219,8 @@ async def test_ask_disconnect_cancels_hitl() -> None:
 
 @pytest.mark.asyncio
 async def test_ingest_missing_directory_returns_400(tmp_path: Path) -> None:
-    app = create_app(
-        graph=LangGraphRunner(graph_without_proposal()),
-        store=InMemoryVectorStore(),
-        embedder=FakeEmbedder(),
+    app = _app(
+        LangGraphRunner(graph_without_proposal()),
         knowledge_dir=tmp_path / "missing",
     )
     transport = ASGITransport(app=app)
