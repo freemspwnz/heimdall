@@ -34,17 +34,18 @@ DIAGNOSE_EXAMPLES = [
     {
         "input": (
             "Вопрос: почему туннель отвалился?\n"
-            "Наблюдения: docker_inspect tunnel — Status=running, Health=healthy; "
-            "loki — connection reset by peer к upstream; vm tunnel_up=1\n"
-            "Заметки: контейнер жив, рвётся сессия"
+            "Наблюдения: docker_inspect 3x-ui — Status=running, Health=healthy; "
+            'loki {container_name="3x-ui"} — connection reset by peer к upstream; '
+            'vm container_last_seen{container_name="3x-ui"} свежий\n'
+            "Заметки: контейнер жив, рвётся сессия; удалённый VPN-хост не проверяли"
         ),
         "output": (
-            '{"hypothesis":"Туннель-контейнер жив, обрыв на сетевом пути/upstream, "'
+            '{"hypothesis":"Контейнер 3x-ui жив, обрыв на сетевом пути/upstream, "'
             '"а не падение процесса",'
             '"confidence":0.7,'
             '"unknown":"состояние peer/upstream с другой стороны",'
-            '"report":"tunnel running/healthy, в логе connection reset by peer; "'
-            '"метрика up=1."}'
+            '"report":"3x-ui running/healthy, в логе connection reset by peer; "'
+            '"удалённый VPN-хост не проверяли."}'
         ),
     },
     {

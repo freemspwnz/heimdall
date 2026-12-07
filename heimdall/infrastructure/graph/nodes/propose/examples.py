@@ -40,14 +40,14 @@ PROPOSE_EXAMPLES = [
     {
         "input": (
             "Вопрос: туннель отвалился\n"
-            "Гипотеза: контейнер жив, обрыв на сети/upstream\n"
-            "Наблюдения: docker_inspect tunnel — Status=running, Health=healthy; "
+            "Гипотеза: контейнер 3x-ui жив, обрыв на сети/upstream\n"
+            "Наблюдения: docker_inspect 3x-ui — Status=running, Health=healthy; "
             "лог connection reset by peer"
         ),
         "output": (
             '{"action":null,'
-            '"report":"tunnel running/healthy; обрыв в логе на peer/upstream, '
-            'рестарт контейнера не показан."}'
+            '"report":"3x-ui running/healthy; обрыв в логе на peer/upstream, '
+            'рестарт 3x-ui запрещён."}'
         ),
     },
     {
