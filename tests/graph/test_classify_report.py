@@ -265,7 +265,6 @@ async def test_classify_keeps_exact_names_and_valid_kind(
             "postgres.md",
             "nope.md",
             " tunnel.md ",
-            1,
             "runbooks/postgres.md",
         ],
     }
@@ -277,7 +276,7 @@ async def test_classify_keeps_exact_names_and_valid_kind(
 
 
 @pytest.mark.asyncio
-async def test_classify_invalid_kind_keeps_runbooks(
+async def test_classify_invalid_kind_defaults(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -285,14 +284,11 @@ async def test_classify_invalid_kind_keeps_runbooks(
     _write(tmp_path, "postgres.md", POSTGRES)
     chat = FakeChatModel(responses=[_kind_turn("poetry", ["postgres.md"])])
     update = await classify(chat, SilentLogger())(_base_state())
-    assert update == {
-        "question_kind": DEFAULT_QUESTION_KIND,
-        "runbooks": ["postgres.md"],
-    }
+    assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
 
 @pytest.mark.asyncio
-async def test_missing_runbooks_key_forces_diagnose(
+async def test_missing_runbooks_key_defaults_to_empty(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -300,7 +296,7 @@ async def test_missing_runbooks_key_forces_diagnose(
     _write(tmp_path, "postgres.md", POSTGRES)
     chat = FakeChatModel(responses=[_kind_turn("status")])
     update = await classify(chat, SilentLogger())(_base_state())
-    assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
+    assert update == {"question_kind": "status", "runbooks": []}
 
 
 @pytest.mark.asyncio

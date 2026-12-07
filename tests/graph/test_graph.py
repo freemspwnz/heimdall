@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
+from pydantic import ValidationError
 from tests.support import (
     SilentLogger,
     answer_turn,
@@ -719,13 +720,12 @@ async def test_second_investigate_round_does_not_repeat_preflight(
 
 
 @pytest.mark.asyncio
-async def test_invalid_confidence_falls_back_to_default() -> None:
+async def test_invalid_confidence_fails_structured_parse() -> None:
     chat = FakeChatModel(
         responses=[
             classify_turn(),
             *investigate_turns(tool_call("docker_ps")),
             diagnose_turn("не знаю"),
-            propose_turn(None, report="Нужна ручная проверка."),
         ]
     )
     graph = await make_graph(
@@ -735,9 +735,5 @@ async def test_invalid_confidence_falls_back_to_default() -> None:
         vm=FakeVictoriaMetrics(),
     )
 
-    final = await graph.ainvoke(
-        {"question": POSTGRES_QUESTION}, config("bad-confidence")
-    )
-
-    assert final["confidence"] == 0.7
-    assert final["investigate_rounds"] == 1
+    with pytest.raises(ValidationError, match="confidence"):
+        await graph.ainvoke({"question": POSTGRES_QUESTION}, config("bad-confidence"))

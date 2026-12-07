@@ -30,7 +30,7 @@ def postgres_chat() -> FakeChatModel:
                 tool_call("loki_query", query='{container="postgres"}'),
                 tool_call("vm_query", query="pg_up"),
             ),
-            diagnose_turn(0.9, fenced=True),
+            diagnose_turn(0.9),
             propose_turn("gitea"),
             text_turn("Было: unhealthy. Сделали: рестарт. Стало: healthy."),
         ]
@@ -64,21 +64,19 @@ def classify_turn(kind: str = "diagnose", *runbooks: str) -> AIMessage:
 def diagnose_turn(
     confidence: object = 0.9,
     *,
-    fenced: bool = False,
     report: str = "Контейнер нездоров.",
 ) -> AIMessage:
-    payload = json.dumps(
-        {
-            "hypothesis": "Контейнер нездоров и рвёт соединения.",
-            "confidence": confidence,
-            "unknown": "метрики exporter недоступны",
-            "report": report,
-        },
-        ensure_ascii=False,
+    return text_turn(
+        json.dumps(
+            {
+                "hypothesis": "Контейнер нездоров и рвёт соединения.",
+                "confidence": confidence,
+                "unknown": "метрики exporter недоступны",
+                "report": report,
+            },
+            ensure_ascii=False,
+        )
     )
-    if fenced:
-        payload = f"```json\n{payload}\n```"
-    return text_turn(payload)
 
 
 def propose_turn(target: str | None, *, report: str = "Нужен рестарт.") -> AIMessage:
