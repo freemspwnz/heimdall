@@ -6,6 +6,7 @@ from heimdall.application.protocols import ChatModel, Docker
 
 from ..prompts import VERIFY_SYSTEM
 from ..state import GraphState, StateUpdate
+from ..tools import DOCKER_INSPECT
 from .utils import _context, _final_report, _text
 
 
@@ -17,14 +18,20 @@ class verify:
     async def __call__(self, state: GraphState) -> StateUpdate:
         action = state.get("proposed_action") or {}
         target = _text(action.get("target"))
-        observations = list(state.get("observations") or [])
+        history = list(state.get("observations") or [])
+
+        post: list[dict[str, object]] = []
         if target:
-            observations.append(asdict(await self._docker.inspect(target)))
-            observations.append(asdict(await self._docker.logs(target)))
+            post.append(asdict(await self._docker.inspect(target)))
+            post.append(asdict(await self._docker.logs(target)))
+
+        before = self._last_inspect(history, target) if target else None
+        prompt_obs = ([before] if before else []) + post
+
         response = await self._chat.ainvoke(
             [
                 SystemMessage(content=VERIFY_SYSTEM),
-                HumanMessage(content=_context(state, "verify", observations)),
+                HumanMessage(content=_context(state, "verify", prompt_obs)),
             ],
             config={"tags": ["verify"], "metadata": {"node": "verify"}},
         )
@@ -34,7 +41,19 @@ class verify:
             else str(response.content or "")
         )
         report = _text(content) or _text(state.get("report"))
+        merged = history + post
         return {
-            "observations": observations,
-            "report": _final_report(state, report, observations),
+            "observations": merged,
+            "report": _final_report(state, report, merged),
         }
+
+    @staticmethod
+    def _last_inspect(
+        observations: list[dict[str, object]], target: str
+    ) -> dict[str, object] | None:
+        found: dict[str, object] | None = None
+        for item in observations:
+            if item.get("tool") == DOCKER_INSPECT and item.get("target") == target:
+                if item.get("ok") is True:
+                    found = item
+        return found
