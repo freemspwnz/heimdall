@@ -2,25 +2,17 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 
 from heimdall.application.exceptions import KnowledgeUnavailable
 from heimdall.application.models import RunEvent
-from heimdall.application.protocols import Graph
-from heimdall.application.use_cases import decide, investigate
-from heimdall.application.use_cases import ingest as ingest_knowledge
+from heimdall.application.use_cases import decide, ingest, investigate
+
+from .deps import EmbedderDep, GraphDep, KnowledgeDirDep, StoreDep
+from .models import AskBody, ResumeBody
 
 router = APIRouter()
-
-
-class AskBody(BaseModel):
-    question: str
-
-
-class ResumeBody(BaseModel):
-    decision: bool
 
 
 def _sse(event: RunEvent) -> bytes:
@@ -45,12 +37,14 @@ async def health() -> dict[str, str]:
 
 
 @router.post("/v1/ingest")
-async def ingest(request: Request) -> dict[str, int]:
+async def ingest_knowledge(
+    knowledge_dir: KnowledgeDirDep, store: StoreDep, embedder: EmbedderDep
+) -> dict[str, int]:
     try:
-        count = await ingest_knowledge(
-            request.app.state.knowledge_dir,
-            request.app.state.store,
-            request.app.state.embedder,
+        count = await ingest(
+            knowledge_dir,
+            store,
+            embedder,
         )
     except KnowledgeUnavailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -58,11 +52,10 @@ async def ingest(request: Request) -> dict[str, int]:
 
 
 @router.post("/v1/ask")
-async def ask(body: AskBody, request: Request) -> StreamingResponse:
+async def ask(body: AskBody, graph: GraphDep) -> StreamingResponse:
 
     async def event_stream() -> AsyncIterator[bytes]:
         run_id: str | None = None
-        graph: Graph = request.app.state.graph
         try:
             async for event in investigate(body.question, graph):
                 if event.run_id is not None:
@@ -78,8 +71,8 @@ async def ask(body: AskBody, request: Request) -> StreamingResponse:
 
 
 @router.post("/v1/runs/{run_id}/resume", status_code=204)
-async def resume_run(run_id: str, body: ResumeBody, request: Request) -> Response:
-    result = await decide(run_id, body.decision, request.app.state.graph)
+async def resume_run(run_id: str, body: ResumeBody, graph: GraphDep) -> Response:
+    result = await decide(run_id, body.decision, graph)
     if result == "unknown":
         raise HTTPException(status_code=404, detail="unknown run")
     if result == "not_waiting":
