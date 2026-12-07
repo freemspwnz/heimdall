@@ -22,7 +22,7 @@ class investigate:
         before = len(observations)
         messages = [
             SystemMessage(content=INVESTIGATE_SYSTEM),
-            HumanMessage(content=_context(state)),
+            HumanMessage(content=_context(state, "investigate")),
         ]
         llm = self._chat.bind_tools(self._tools.as_list(), tool_choice="auto")
         budget = MAX_TOOL_CALLS_PER_ROUND

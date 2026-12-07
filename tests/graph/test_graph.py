@@ -674,7 +674,10 @@ async def test_preflight_runs_disk_fence_before_investigate(
     content = investigate_messages[1].content
     assert "```heimdall-calls" not in content
     assert "docker_inspect" in content
-    assert "unhealthy" in content
+    assert "target=postgres" in content
+    # investigate packs observations in index mode (no raw payloads)
+    assert "unhealthy" not in content
+    assert "unhealthy" in final["observations"][0]["payload"]
 
 
 @pytest.mark.asyncio

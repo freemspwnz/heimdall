@@ -6,12 +6,7 @@ from heimdall.application.protocols import ChatModel, Docker
 
 from ..prompts import VERIFY_SYSTEM
 from ..state import GraphState, StateUpdate
-from .utils import (
-    _context,
-    _facts_block,
-    _final_report,
-    _text,
-)
+from .utils import _context, _final_report, _text
 
 
 class verify:
@@ -29,7 +24,7 @@ class verify:
         response = await self._chat.ainvoke(
             [
                 SystemMessage(content=VERIFY_SYSTEM),
-                HumanMessage(content=self._verify_context(state, observations)),
+                HumanMessage(content=_context(state, "verify", observations)),
             ],
             config={"tags": ["verify"], "metadata": {"node": "verify"}},
         )
@@ -43,15 +38,3 @@ class verify:
             "observations": observations,
             "report": _final_report(state, report, observations),
         }
-
-    @staticmethod
-    def _verify_context(
-        state: GraphState,
-        observations: list[dict[str, object]],
-    ) -> str:
-        context = _context(state, observations)
-        execution = state.get("execution_result")
-        if execution is None:
-            return context
-        result = _facts_block([execution])
-        return f"{context}\n\nРезультат команды:\n{result}"  # noqa: RUF001

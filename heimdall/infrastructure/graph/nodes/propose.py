@@ -44,7 +44,7 @@ class propose:
         ).ainvoke(
             [
                 SystemMessage(content=PROPOSE_SYSTEM),
-                HumanMessage(content=_context(state)),
+                HumanMessage(content=_context(state, "propose")),
             ],
             config={"tags": ["propose"], "metadata": {"node": "propose"}},
         )

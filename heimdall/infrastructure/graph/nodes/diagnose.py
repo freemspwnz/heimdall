@@ -26,7 +26,7 @@ class diagnose:
         ).ainvoke(
             [
                 SystemMessage(content=DIAGNOSE_SYSTEM),
-                HumanMessage(content=_context(state)),
+                HumanMessage(content=_context(state, "diagnose")),
             ],
             config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
         )

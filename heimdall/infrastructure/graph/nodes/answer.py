@@ -22,7 +22,7 @@ class answer:
         ).ainvoke(
             [
                 SystemMessage(content=ANSWER_SYSTEM),
-                HumanMessage(content=_context(state)),
+                HumanMessage(content=_context(state, "answer")),
             ],
             config={"tags": ["answer"], "metadata": {"node": "answer"}},
         )

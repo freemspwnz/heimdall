@@ -1,22 +1,77 @@
+from typing import Literal
+
 from ..prompts import COVERAGE_NOTE, EMPTY_REPORT
 from ..state import GraphState
 
 EMPTY_PAYLOADS = frozenset({"no streams", "no data"})
 
+ContextProfile = Literal["investigate", "diagnose", "propose", "answer", "verify"]
+FactsMode = Literal["index", "full"]
+
 
 def _context(
     state: GraphState,
+    profile: ContextProfile,
     observations: list[dict[str, object]] | None = None,
 ) -> str:
+    question = state["question"]
     facts = state.get("observations") or [] if observations is None else observations
     notes = _text(state.get("investigation_notes")).strip()
-    parts = [
-        f"Вопрос: {state['question']}",
-        f"Знания из инвентаря и runbook:\n{_chunks_block(state)}",
-        f"Наблюдения:\n{_facts_block(facts)}",
-    ]
-    if notes:
-        parts.append(f"Заметки расследования:\n{notes}")
+    hypothesis = _text(state.get("hypothesis")).strip()
+    report = _text(state.get("report")).strip()
+    proposed = state.get("proposed_action")
+    execution = state.get("execution_result")
+
+    parts = [f"Вопрос: {question}"]
+
+    if profile == "investigate":
+        parts.append(f"Знания из инвентаря и runbook:\n{_chunks_block(state)}")
+        parts.append(f"Наблюдения:\n{_facts_block(facts, mode='index')}")
+        if notes:
+            parts.append(f"Заметки расследования:\n{notes}")
+        if hypothesis:
+            parts.append(f"Гипотеза:\n{hypothesis}")
+
+    elif profile == "diagnose":
+        parts.append(f"Знания из инвентаря и runbook:\n{_chunks_block(state)}")
+        parts.append(f"Наблюдения:\n{_facts_block(facts, mode='full')}")
+        if notes:
+            parts.append(f"Заметки расследования:\n{notes}")
+
+    elif profile == "propose":
+        parts.append(f"Знания из инвентаря и runbook:\n{_chunks_block(state)}")
+        parts.append(f"Наблюдения:\n{_facts_block(facts, mode='full')}")
+        if hypothesis:
+            parts.append(f"Гипотеза:\n{hypothesis}")
+        if report:
+            parts.append(f"Предыдущий отчёт:\n{report}")
+        if notes:
+            parts.append(f"Заметки расследования:\n{notes}")
+
+    elif profile == "answer":
+        parts.append(f"Знания из инвентаря и runbook:\n{_chunks_block(state)}")
+        parts.append(f"Наблюдения:\n{_facts_block(facts, mode='index')}")
+        if notes:
+            parts.append(f"Заметки расследования:\n{notes}")
+
+    elif profile == "verify":
+        if proposed:
+            parts.append(
+                "Действие:\n"
+                f"tool={_text(proposed.get('tool'))} "
+                f"target={_text(proposed.get('target'))}\n"
+                f"reason={_text(proposed.get('reason'))}\n"
+                f"risk={_text(proposed.get('risk'))}"
+            )
+        if execution is not None:
+            parts.append(
+                f"Результат команды:\n{_facts_block([execution], mode='full')}"
+            )
+        parts.append(f"Наблюдения:\n{_facts_block(facts, mode='full')}")
+
+    else:
+        raise ValueError(f"Unknown profile: {profile}")
+
     return "\n\n".join(parts)
 
 
@@ -29,7 +84,11 @@ def _chunks_block(state: GraphState) -> str:
     )
 
 
-def _facts_block(observations: list[dict[str, object]]) -> str:
+def _facts_block(
+    observations: list[dict[str, object]],
+    *,
+    mode: FactsMode = "full",
+) -> str:
     if not observations:
         return "Фактов пока нет."
     blocks: list[str] = []
@@ -41,6 +100,9 @@ def _facts_block(observations: list[dict[str, object]]) -> str:
             status = f"ошибка: {_text(observation.get('error'))}"
         header = f"[{source}] {status}"
         call = _call_line(observation)
+        if mode == "index":
+            blocks.append(f"{header}\n{call}" if call else header)
+            continue
         payload = _text(observation.get("payload"))
         if call:
             blocks.append(f"{header}\n{call}\n{payload}")
