@@ -23,17 +23,17 @@ def load_sentence_transformer(model_name: str) -> SentenceTransformer:
 
 class LocalEmbedder(Embeddings):
     """Local E5-style embedder via sentence-transformers."""
-    
+
     _QUERY_PREFIX = "query: "
     _PASSAGE_PREFIX = "passage: "
-    
+
     def __init__(self, *, model: SentenceTransformer, logger: Logger) -> None:
         self._model = model
         self._logger = logger
-    
+
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._encode(texts, query=False)
-    
+
     def embed_query(self, text: str) -> list[float]:
         return self._encode([text], query=True)[0]
 

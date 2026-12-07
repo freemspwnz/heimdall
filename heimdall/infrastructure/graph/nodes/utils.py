@@ -1,7 +1,7 @@
 from typing import Literal
 
-from ..prompts import COVERAGE_NOTE, EMPTY_REPORT
 from ..state import GraphState
+from .shared import COVERAGE_NOTE, EMPTY_REPORT
 
 EMPTY_PAYLOADS = frozenset({"no streams", "no data"})
 

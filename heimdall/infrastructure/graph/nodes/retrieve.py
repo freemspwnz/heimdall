@@ -1,5 +1,7 @@
+from langchain_core.embeddings import Embeddings
+
 from heimdall.application.exceptions import EmbeddingsUnavailable
-from heimdall.application.protocols import Embedder, Logger, VectorStore
+from heimdall.application.protocols import Logger, VectorStore
 
 from ...constants import RETRIEVE_TOP_K
 from ..state import GraphState, StateUpdate
@@ -9,7 +11,7 @@ class retrieve:
     def __init__(
         self,
         retriever: VectorStore,
-        embedder: Embedder,
+        embedder: Embeddings,
         logger: Logger,
     ) -> None:
         self._retriever = retriever

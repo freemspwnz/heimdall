@@ -2,7 +2,7 @@ from typing import Any
 
 from heimdall.domain.models import Action
 
-from ..prompts import EMPTY_REPORT
+from ..nodes.shared import EMPTY_REPORT
 
 
 def is_interrupted(state: dict[str, Any]) -> bool:

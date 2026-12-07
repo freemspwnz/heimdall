@@ -5,9 +5,8 @@ from typing import Any
 import httpx
 import pytest
 from heimdall.domain.models import Observation
-from heimdall.infrastructure.deps import GraphDeps
 from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import LangGraphRunner, build_graph
+from heimdall.infrastructure.graph import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
 from heimdall.presentation.api.app import create_app

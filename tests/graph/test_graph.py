@@ -3,13 +3,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.domain.models import Chunk, Observation
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import GraphDeps, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
-from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -96,16 +94,6 @@ class FakeVictoriaMetrics:
         return Observation(source="victoriametrics", ok=True, payload=self._payload)
 
 
-class BrokenEmbedder(Embeddings):
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        del texts
-        raise EmbeddingsUnavailable("503 embeddings down")
-
-    def embed_query(self, text: str) -> list[float]:
-        del text
-        raise EmbeddingsUnavailable("503 embeddings down")
-
-
 async def make_graph(
     chat: FakeChatModel,
     *,
@@ -113,25 +101,28 @@ async def make_graph(
     loki: FakeLoki,
     vm: FakeVictoriaMetrics,
     embedder: Any | None = None,
+    seed: bool = True,
 ) -> Any:
     store = InMemoryVectorStore()
-    await store.upsert(
-        [
-            Chunk(
-                text="Рестарт postgres рвёт активные соединения.",
-                source="runbooks/postgres.md",
-            ),
-            Chunk(
-                text="Туннель локально это 3x-ui.",
-                source="runbooks/tunnel.md",
-            ),
-        ],
-        FakeEmbedder(),
-    )
+    emb = embedder if embedder is not None else FakeEmbedder()
+    if seed:
+        await store.upsert(
+            [
+                Chunk(
+                    text="Рестарт postgres рвёт активные соединения.",
+                    source="runbooks/postgres.md",
+                ),
+                Chunk(
+                    text="Туннель локально это 3x-ui.",
+                    source="runbooks/tunnel.md",
+                ),
+            ],
+            emb,
+        )
     return build_graph(
         deps=GraphDeps(
             retriever=store,
-            embedder=embedder if embedder is not None else FakeEmbedder(),
+            embedder=emb,
             chat=chat,
             docker=docker,
             loki=loki,
@@ -572,7 +563,7 @@ async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
         docker=FakeDocker(),
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
-        embedder=BrokenEmbedder(),
+        seed=False,
     )
 
     final = await graph.ainvoke(
@@ -611,7 +602,7 @@ async def test_graph_loads_named_runbook_without_embeddings(
         docker=FakeDocker(),
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
-        embedder=BrokenEmbedder(),
+        seed=False,
     )
 
     final = await graph.ainvoke(

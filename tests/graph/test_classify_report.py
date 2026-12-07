@@ -3,14 +3,20 @@ from pathlib import Path
 
 import pytest
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
+from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph.edges import after_investigate
 from heimdall.infrastructure.graph.nodes.answer import answer
 from heimdall.infrastructure.graph.nodes.classify import classify
-from heimdall.infrastructure.graph.prompts import CLASSIFY_SYSTEM, COVERAGE_NOTE
+from heimdall.infrastructure.graph.nodes.classify.prompts import CLASSIFY_SYSTEM
+from heimdall.infrastructure.graph.nodes.shared import COVERAGE_NOTE
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.llms import FakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from tests.support import RecordingLogger, SilentLogger
+
+
+def _classify(chat: object, logger: object | None = None) -> classify:
+    return classify(chat, FakeEmbedder(), logger or SilentLogger())  # type: ignore[arg-type]
 
 
 def _base_state(**overrides: object) -> GraphState:
@@ -71,6 +77,9 @@ TUNNEL = """# Туннель
 
 
 class _RaisingChat:
+    def with_structured_output(self, *args: object, **kwargs: object) -> "_RaisingChat":
+        return self
+
     async def ainvoke(
         self, input: object = None, config: object = None, **kwargs: object
     ) -> BaseMessage:
@@ -80,7 +89,7 @@ class _RaisingChat:
 @pytest.mark.asyncio
 async def test_classify_writes_status() -> None:
     logger = RecordingLogger()
-    node = classify(FakeChatModel(responses=[_kind_turn("status", [])]), logger)
+    node = _classify(FakeChatModel(responses=[_kind_turn("status", [])]), logger)
     update = await node(_base_state())
     assert update == {"question_kind": "status", "runbooks": []}
     assert any("status" in line for line in logger.lines)
@@ -88,19 +97,14 @@ async def test_classify_writes_status() -> None:
 
 @pytest.mark.asyncio
 async def test_classify_rejects_unknown_kind() -> None:
-    node = classify(FakeChatModel(responses=[_kind_turn("poetry", [])]), SilentLogger())
+    node = _classify(FakeChatModel(responses=[_kind_turn("poetry", [])]))
     update = await node(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
 
 @pytest.mark.asyncio
 async def test_classify_rejects_non_json() -> None:
-    node = classify(
-        FakeChatModel(
-            responses=[AIMessage(content="не json")],
-        ),
-        SilentLogger(),
-    )
+    node = _classify(FakeChatModel(responses=[AIMessage(content="не json")]))
     update = await node(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
@@ -108,7 +112,7 @@ async def test_classify_rejects_non_json() -> None:
 @pytest.mark.asyncio
 async def test_classify_exception_defaults_to_diagnose() -> None:
     logger = RecordingLogger()
-    node = classify(_RaisingChat(), logger)  # type: ignore[arg-type]
+    node = _classify(_RaisingChat(), logger)
     update = await node(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
     assert any("classify failed" in line for line in logger.lines)
@@ -192,11 +196,11 @@ async def test_classify_catalog_sends_name_title_and_first_section(
     _write(tmp_path, "postgres.md", POSTGRES)
     (tmp_path / "skip.md").mkdir()
     chat = FakeChatModel(responses=[_kind_turn("diagnose", [])])
-    await classify(chat, SilentLogger())(_base_state())
+    await _classify(chat)(_base_state())
     messages = chat.calls[0]["messages"]
     assert isinstance(messages, list)
     assert messages[0].content == CLASSIFY_SYSTEM
-    user = messages[1].content
+    user = messages[-1].content
     assert "Вопрос: какие сервисы видишь?" in user
     assert user.index("postgres.md") < user.index("tunnel.md")
     assert "# Postgres: база" in user
@@ -205,6 +209,7 @@ async def test_classify_catalog_sends_name_title_and_first_section(
     assert "между заголовком и секцией" not in user
     assert "docker inspect postgres" not in user
     assert "skip.md" not in user
+    assert len(messages) > 2
     assert "бд" in CLASSIFY_SYSTEM
     assert "заголовку и секции" not in CLASSIFY_SYSTEM
 
@@ -221,10 +226,10 @@ async def test_classify_skips_unreadable_file(
     bad.chmod(0)
     try:
         chat = FakeChatModel(responses=[_kind_turn("diagnose", ["postgres.md"])])
-        update = await classify(chat, SilentLogger())(_base_state())
+        update = await _classify(chat)(_base_state())
     finally:
         bad.chmod(0o644)
-    user = chat.calls[0]["messages"][1].content
+    user = chat.calls[0]["messages"][-1].content
     assert "secret" not in user
     assert "postgres.md" in user
     assert len(chat.calls) == 1
@@ -240,8 +245,8 @@ async def test_classify_skips_invalid_utf8_file(
     _write(tmp_path, "postgres.md", POSTGRES)
     (tmp_path / "bad.md").write_bytes(b"# Bad\n\n## When\nsecret-utf8\xff\n")
     chat = FakeChatModel(responses=[_kind_turn("diagnose", ["postgres.md"])])
-    update = await classify(chat, SilentLogger())(_base_state())
-    user = chat.calls[0]["messages"][1].content
+    update = await _classify(chat)(_base_state())
+    user = chat.calls[0]["messages"][-1].content
     assert "secret-utf8" not in user
     assert "bad.md" not in user
     assert "postgres.md" in user
@@ -271,7 +276,7 @@ async def test_classify_keeps_exact_names_and_valid_kind(
     chat = FakeChatModel(
         responses=[AIMessage(content=json.dumps(raw, ensure_ascii=False))]
     )
-    update = await classify(chat, SilentLogger())(_base_state())
+    update = await _classify(chat)(_base_state())
     assert update == {"question_kind": "status", "runbooks": ["postgres.md"]}
 
 
@@ -283,7 +288,7 @@ async def test_classify_invalid_kind_defaults(
     _patch_runbooks(monkeypatch, tmp_path)
     _write(tmp_path, "postgres.md", POSTGRES)
     chat = FakeChatModel(responses=[_kind_turn("poetry", ["postgres.md"])])
-    update = await classify(chat, SilentLogger())(_base_state())
+    update = await _classify(chat)(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
 
@@ -295,7 +300,7 @@ async def test_missing_runbooks_key_defaults_to_empty(
     _patch_runbooks(monkeypatch, tmp_path)
     _write(tmp_path, "postgres.md", POSTGRES)
     chat = FakeChatModel(responses=[_kind_turn("status")])
-    update = await classify(chat, SilentLogger())(_base_state())
+    update = await _classify(chat)(_base_state())
     assert update == {"question_kind": "status", "runbooks": []}
 
 
@@ -306,6 +311,6 @@ async def test_empty_catalog_still_calls_the_model(
 ) -> None:
     _patch_runbooks(monkeypatch, tmp_path / "missing")
     chat = FakeChatModel(responses=[_kind_turn("meta", [])])
-    update = await classify(chat, SilentLogger())(_base_state())
+    update = await _classify(chat)(_base_state())
     assert len(chat.calls) == 1
     assert update == {"question_kind": "meta", "runbooks": []}

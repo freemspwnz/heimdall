@@ -1,7 +1,8 @@
 from heimdall.infrastructure.graph.nodes.answer import AnswerResult
 from heimdall.infrastructure.graph.nodes.diagnose import DiagnoseResult
+from heimdall.infrastructure.graph.nodes.diagnose.prompts import DIAGNOSE_SYSTEM
 from heimdall.infrastructure.graph.nodes.propose import ProposeResult
-from heimdall.infrastructure.graph.prompts import DIAGNOSE_SYSTEM, PROPOSE_SYSTEM
+from heimdall.infrastructure.graph.nodes.propose.prompts import PROPOSE_SYSTEM
 
 
 def test_report_prompts_keep_status_guidance() -> None:

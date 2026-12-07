@@ -53,5 +53,5 @@ def test_loguru_and_get_logger_stay_inside_the_composition_root() -> None:
             continue
         assert "from loguru" not in text
         assert "import loguru" not in text
-        if path != root / "infrastructure" / "deps.py":
+        if path != root / "infrastructure" / "container.py":
             assert "get_logger" not in text

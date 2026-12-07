@@ -1,10 +1,11 @@
 from langgraph.types import interrupt
 
-from ..prompts import NO_ACTION_NOTE
 from ..state import GraphState, StateUpdate
 from .utils import _append, _final_report, _text
 
 POSITIVE_ANSWERS = frozenset({"y", "yes"})
+
+NO_ACTION_NOTE = "Команду не применял."
 
 
 def _decision(answer: object) -> str:

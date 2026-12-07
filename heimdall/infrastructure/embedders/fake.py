@@ -1,8 +1,15 @@
 from langchain_core.embeddings import DeterministicFakeEmbedding, Embeddings
 
 KEYWORDS = [
-    "postgres", "exporter", "traefik", "whoami", "3x-ui",
-    "tunnel", "loki", "jellyfin", "restart",
+    "postgres",
+    "exporter",
+    "traefik",
+    "whoami",
+    "3x-ui",
+    "tunnel",
+    "loki",
+    "jellyfin",
+    "restart",
 ]
 
 

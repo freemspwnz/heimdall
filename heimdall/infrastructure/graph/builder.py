@@ -1,10 +1,20 @@
+from dataclasses import dataclass
 from typing import Any
 
+from langchain_core.embeddings import Embeddings
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from ..deps import GraphDeps
+from heimdall.application.protocols import (
+    ChatModel,
+    Docker,
+    Logger,
+    Loki,
+    VectorStore,
+    VictoriaMetrics,
+)
+
 from .edges import after_confirm, after_diagnose, after_investigate, after_propose
 from .nodes import (
     answer,
@@ -22,6 +32,17 @@ from .state import GraphState
 from .tools import Tools
 
 
+@dataclass(frozen=True)
+class GraphDeps:
+    retriever: VectorStore
+    embedder: Embeddings
+    chat: ChatModel
+    docker: Docker
+    loki: Loki
+    vm: VictoriaMetrics
+    logger: Logger
+
+
 def build_graph(
     *,
     deps: GraphDeps,
@@ -30,16 +51,14 @@ def build_graph(
     tools = Tools(deps.docker, deps.loki, deps.vm, deps.logger)
 
     graph: StateGraph[GraphState, Any, GraphState, GraphState] = StateGraph(GraphState)
-    graph.add_node("classify", classify(deps.chat, deps.logger))
-    graph.add_node(
-        "retrieve",
-        retrieve(deps.retriever, deps.embedder, deps.logger),
-    )
+
+    graph.add_node("classify", classify(deps.chat, deps.embedder, deps.logger))
+    graph.add_node("retrieve", retrieve(deps.retriever, deps.embedder, deps.logger))
     graph.add_node("preflight", preflight(tools, deps.logger))
     graph.add_node("investigate", investigate(deps.chat, tools))
     graph.add_node("answer", answer(deps.chat))
-    graph.add_node("diagnose", diagnose(deps.chat))
-    graph.add_node("propose", propose(deps.chat))
+    graph.add_node("diagnose", diagnose(deps.chat, deps.embedder))
+    graph.add_node("propose", propose(deps.chat, deps.embedder))
     graph.add_node("confirm", confirm)
     graph.add_node("execute", execute(deps.docker))
     graph.add_node("verify", verify(deps.chat, deps.docker))
@@ -71,4 +90,5 @@ def build_graph(
     )
     graph.add_edge("execute", "verify")
     graph.add_edge("verify", END)
+
     return graph.compile(checkpointer=checkpointer)

@@ -1,18 +1,11 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
 
 from heimdall.application.protocols import ChatModel
 
-from ..prompts import ANSWER_SYSTEM
-from ..state import GraphState, StateUpdate
-from .utils import _context, _final_report
-
-
-class AnswerResult(BaseModel):
-    report: str = Field(
-        default="",
-        description="Одно-три предложения по-русски: ответ по фактам и знаниям",
-    )
+from ...state import GraphState, StateUpdate
+from ..utils import _context, _final_report
+from .prompts import ANSWER_SYSTEM
+from .result import AnswerResult
 
 
 class answer:

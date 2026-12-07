@@ -1,46 +1,29 @@
-from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from langchain_core.embeddings import Embeddings
+from langchain_core.messages import HumanMessage
 
 from heimdall.application.protocols import ChatModel
 
-from ...constants import DEFAULT_CONFIDENCE
-from ..prompts import DIAGNOSE_SYSTEM
-from ..state import GraphState, StateUpdate
-from .utils import _append, _context
-
-
-class DiagnoseResult(BaseModel):
-    hypothesis: str = Field(description="Краткая гипотеза причины по фактам и runbook")
-    confidence: float = Field(
-        ge=0,
-        le=1,
-        description="Уверенность в гипотезе, число от 0 до 1",
-    )
-    unknown: str = Field(
-        default="",
-        description="Каких данных не хватило; пустая строка, если всё нужное есть",
-    )
-    report: str = Field(
-        default="",
-        description=(
-            "Одно-три предложения по-русски: состояние сервиса или хоста "
-            "по наблюдениям этого хода"
-        ),
-    )
+from ....constants import DEFAULT_CONFIDENCE
+from ...state import GraphState, StateUpdate
+from ..utils import _append, _context
+from .prompts import build_diagnose_prompt
+from .result import DiagnoseResult
 
 
 class diagnose:
-    def __init__(self, chat: ChatModel) -> None:
+    def __init__(self, chat: ChatModel, embeddings: Embeddings) -> None:
         self._chat = chat
+        self._prompt = build_diagnose_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
+        user = _context(state, "diagnose")
+        prompt = await self._prompt.ainvoke({"input": state["question"]})
+        messages = prompt.to_messages()
+        messages[-1] = HumanMessage(content=user)
         response: DiagnoseResult = await self._chat.with_structured_output(
             DiagnoseResult, method="json_schema"
         ).ainvoke(
-            [
-                SystemMessage(content=DIAGNOSE_SYSTEM),
-                HumanMessage(content=_context(state, "diagnose")),
-            ],
+            messages,
             config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
         )
         report = response.report

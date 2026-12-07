@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph.nodes.propose import propose
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.llms import FakeChatModel
@@ -81,7 +82,7 @@ async def _propose(
         },
         ensure_ascii=False,
     )
-    node = propose(FakeChatModel(responses=[AIMessage(content=body)]))
+    node = propose(FakeChatModel(responses=[AIMessage(content=body)]), FakeEmbedder())
     return await node(_state(observations))
 
 

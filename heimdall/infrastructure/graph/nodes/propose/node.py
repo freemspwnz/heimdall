@@ -1,41 +1,19 @@
 import json
 import re
 from dataclasses import asdict
-from typing import Literal
 
-from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from langchain_core.embeddings import Embeddings
+from langchain_core.messages import HumanMessage
 
 from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Action
 
-from ...constants import NEVER_RESTART
-from ..prompts import PROPOSE_SYSTEM
-from ..state import GraphState, StateUpdate
-from ..tools.registry import DOCKER_INSPECT
-from .utils import _context, _final_report
-
-
-class ActionOut(BaseModel):
-    tool: Literal["restart"] = Field(description="Единственное действие: restart")
-    target: str = Field(description="Имя контейнера для рестарта")
-    reason: str = Field(description="Почему нужен рестарт")
-    risk: str = Field(description="Основной риск рестарта")
-
-
-class ProposeResult(BaseModel):
-    action: ActionOut | None = Field(
-        description=(
-            "Предлагаемое действие или null, если рестарт не нужен или небезопасно"
-        )
-    )
-    report: str = Field(
-        default="",
-        description=(
-            "Одно-три предложения по-русски: состояние сервиса или хоста "
-            "по наблюдениям этого хода"
-        ),
-    )
+from ....constants import NEVER_RESTART
+from ...state import GraphState, StateUpdate
+from ...tools import DOCKER_INSPECT
+from ..utils import _context, _final_report
+from .prompts import build_propose_prompt
+from .result import ProposeResult
 
 
 class propose:
@@ -45,17 +23,19 @@ class propose:
     )
     _HEALTH_RE = re.compile(r'"Health"\s*:\s*\{[^{}]*"Status"\s*:\s*"([^"]+)"')
 
-    def __init__(self, chat: ChatModel) -> None:
+    def __init__(self, chat: ChatModel, embeddings: Embeddings) -> None:
         self._chat = chat
+        self._prompt = build_propose_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
+        user = _context(state, "propose")
+        prompt = await self._prompt.ainvoke({"input": state["question"]})
+        messages = prompt.to_messages()
+        messages[-1] = HumanMessage(content=user)
         response: ProposeResult = await self._chat.with_structured_output(
             ProposeResult, method="json_schema"
         ).ainvoke(
-            [
-                SystemMessage(content=PROPOSE_SYSTEM),
-                HumanMessage(content=_context(state, "propose")),
-            ],
+            messages,
             config={"tags": ["propose"], "metadata": {"node": "propose"}},
         )
         report = response.report

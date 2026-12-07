@@ -5,11 +5,11 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Observation
 
-from ...constants import MAX_TOOL_CALLS_PER_ROUND
-from ..prompts import INVESTIGATE_SYSTEM
-from ..state import GraphState, StateUpdate
-from ..tools import Tools
-from .utils import _context
+from ....constants import MAX_TOOL_CALLS_PER_ROUND
+from ...state import GraphState, StateUpdate
+from ...tools import Tools
+from ..utils import _context
+from .prompts import INVESTIGATE_SYSTEM
 
 
 class investigate:

@@ -1,51 +1,34 @@
-from typing import Literal
-
-from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from langchain_core.embeddings import Embeddings
+from langchain_core.messages import HumanMessage
 
 from heimdall.application.protocols import ChatModel, Logger
-from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
 
-from ..prompts import CLASSIFY_SYSTEM
-from ..state import GraphState, StateUpdate
-
-
-class ClassifyResult(BaseModel):
-    question_kind: Literal["meta", "status", "diagnose", "action"] = Field(
-        description=(
-            "meta — возможности агента, инвентарь, «что видишь», без починки; "
-            "status — текущее состояние сервиса или хоста; "
-            "diagnose — почему сломано / что не так / разбор причины; "
-            "action — просьба что-то сделать (например рестарт)"
-        )
-    )
-    runbooks: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Имена файлов из каталога, скопированные символ в символ; "
-            "пустой список, если вопрос ни про один файл; несколько имён допустимы"
-        ),
-    )
+from ....constants import DEFAULT_QUESTION_KIND
+from ...state import GraphState, StateUpdate
+from .prompts import build_classify_prompt
+from .result import ClassifyResult
 
 
 class classify:
-    def __init__(self, chat: ChatModel, logger: Logger) -> None:
+    def __init__(self, chat: ChatModel, embeddings: Embeddings, logger: Logger) -> None:
         self._chat = chat
         self._logger = logger
+        self._prompt = build_classify_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         catalog = _catalog()
         names = {name for name, _block in catalog}
         kind = DEFAULT_QUESTION_KIND
         runbooks: list[str] = []
+        user = _user(state["question"], catalog)
+        prompt = await self._prompt.ainvoke({"input": state["question"]})
+        messages = prompt.to_messages()
+        messages[-1] = HumanMessage(content=user)
         try:
             response: ClassifyResult = await self._chat.with_structured_output(
                 ClassifyResult, method="json_schema"
             ).ainvoke(
-                [
-                    SystemMessage(content=CLASSIFY_SYSTEM),
-                    HumanMessage(content=_user(state["question"], catalog)),
-                ],
+                messages,
                 config={"tags": ["classify"], "metadata": {"node": "classify"}},
             )
         except Exception:
@@ -58,7 +41,7 @@ class classify:
 
 
 def _catalog() -> list[tuple[str, str]]:
-    from ..paths import RUNBOOKS_DIR
+    from ...paths import RUNBOOKS_DIR
 
     directory = RUNBOOKS_DIR
     try:
