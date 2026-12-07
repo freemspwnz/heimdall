@@ -1,18 +1,17 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Self
 
 import aiohttp
+from langchain_core.embeddings import Embeddings
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from heimdall.application.protocols import (
     ChatModel,
     Docker,
-    Embedder,
     Logger,
     Loki,
     VectorStore,
@@ -21,21 +20,11 @@ from heimdall.application.protocols import (
 
 from .aiohttp import DockerClient, LokiClient, VictoriaMetricsClient
 from .embedders import LocalEmbedder, build_giga_embedder, load_sentence_transformer
+from .graph import GraphDeps
 from .llms import build_giga_chat
 from .logger import get_logger
 from .settings import Settings
 from .store import PgVectorStore
-
-
-@dataclass(frozen=True)
-class GraphDeps:
-    retriever: VectorStore
-    embedder: Embedder
-    chat: ChatModel
-    docker: Docker
-    loki: Loki
-    vm: VictoriaMetrics
-    logger: Logger
 
 
 class Container:
@@ -73,11 +62,12 @@ class Container:
         return PgVectorStore(self._settings.postgres_dsn)
 
     @cached_property
-    def embedder(self) -> Embedder:
+    def embedder(self) -> Embeddings:
         if self._settings.embedder == "gigachat":
-            return build_giga_embedder(self._settings)
+            return build_giga_embedder(self._settings, self.logger)
         return LocalEmbedder(
-            model=load_sentence_transformer(self._settings.local_embedder_model)
+            model=load_sentence_transformer(self._settings.local_embedder_model),
+            logger=self.logger,
         )
 
     @cached_property

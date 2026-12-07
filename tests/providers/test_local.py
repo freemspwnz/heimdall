@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.infrastructure.embedders import LocalEmbedder, load_sentence_transformer
+from tests.support import SilentLogger
 
 
 class _FakeModel:
@@ -24,8 +25,8 @@ class _FakeModel:
 @pytest.mark.asyncio
 async def test_local_embedder_prefixes_passages_by_default() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model)
-    vectors = await embedder.embed(["postgres down", "traefik 502"])
+    embedder = LocalEmbedder(model=model, logger=SilentLogger())
+    vectors = await embedder.aembed_documents(["postgres down", "traefik 502"])
     assert vectors == [
         [float(len("passage: postgres down")), 0.5],
         [float(len("passage: traefik 502")), 0.5],
@@ -40,18 +41,18 @@ async def test_local_embedder_prefixes_passages_by_default() -> None:
 @pytest.mark.asyncio
 async def test_local_embedder_prefixes_queries() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model)
+    embedder = LocalEmbedder(model=model, logger=SilentLogger())
     question = "Chto s postgres?"
-    vectors = await embedder.embed([question], query=True)
+    vectors = await embedder.aembed_query(question)
     assert model.calls[0]["texts"] == [f"query: {question}"]
-    assert vectors == [[float(len(f"query: {question}")), 0.5]]
+    assert vectors == [float(len(f"query: {question}")), 0.5]
 
 
 @pytest.mark.asyncio
 async def test_local_embedder_empty_input_returns_empty() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model)
-    assert await embedder.embed([]) == []
+    embedder = LocalEmbedder(model=model, logger=SilentLogger())
+    assert await embedder.aembed_documents([]) == []
     assert model.calls == []
 
 

@@ -1,47 +1,26 @@
-from langchain_core.embeddings import DeterministicFakeEmbedding
+from langchain_core.embeddings import DeterministicFakeEmbedding, Embeddings
 
 KEYWORDS = [
-    "postgres",
-    "exporter",
-    "traefik",
-    "whoami",
-    "3x-ui",
-    "tunnel",
-    "loki",
-    "jellyfin",
-    "restart",
+    "postgres", "exporter", "traefik", "whoami", "3x-ui",
+    "tunnel", "loki", "jellyfin", "restart",
 ]
 
 
-class FakeEmbedder:
+class FakeEmbedder(DeterministicFakeEmbedding):
+    """Тестовый LC Embeddings; logger опционален."""
+
     def __init__(self, *, size: int = 16) -> None:
-        self._inner = DeterministicFakeEmbedding(size=size)
-
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        if not texts:
-            return []
-        if query and len(texts) == 1:
-            return [await self._inner.aembed_query(texts[0])]
-        if query:
-            return [await self._inner.aembed_query(t) for t in texts]
-        return await self._inner.aembed_documents(texts)
+        super().__init__(size=size)
 
 
-class RAGFakeEmbedder:
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        del query
-        out: list[list[float]] = []
-        for text in texts:
-            t = text.lower()
-            out.append([float(t.count(k)) for k in KEYWORDS])
-        return out
+class RAGFakeEmbedder(Embeddings):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vec(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vec(text)
+
+    @staticmethod
+    def _vec(text: str) -> list[float]:
+        t = text.lower()
+        return [float(t.count(k)) for k in KEYWORDS]

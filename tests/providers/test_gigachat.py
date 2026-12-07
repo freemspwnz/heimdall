@@ -13,7 +13,7 @@ from heimdall.infrastructure.settings import Settings
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_gigachat import GigaChat, GigaChatEmbeddings
 from pydantic import BaseModel
-from tests.support import RecordingLogger, tool_call
+from tests.support import RecordingLogger, SilentLogger, tool_call
 
 
 class _ReportOut(BaseModel):
@@ -103,7 +103,7 @@ async def test_fake_with_structured_output_include_raw_and_resets() -> None:
 @pytest.mark.asyncio
 async def test_fake_embedder_keyword_bag_of_words() -> None:
     embedder = RAGFakeEmbedder()
-    vectors = await embedder.embed(["Restart postgres now", "jellyfin"])
+    vectors = await embedder.aembed_documents(["Restart postgres now", "jellyfin"])
     assert vectors[0][0] == 1.0  # postgres
     assert vectors[0][8] == 1.0  # restart
     assert vectors[1][7] == 1.0  # jellyfin
@@ -243,12 +243,12 @@ async def test_gigachat_embedder_documents_and_query() -> None:
     embeddings = MagicMock()
     embeddings.aembed_documents = AsyncMock(return_value=[[0.1, 0.2], [0.3, 0.4]])
     embeddings.aembed_query = AsyncMock(return_value=[0.5, 0.6])
-    embedder = GigaChatEmbedder(embeddings)
+    embedder = GigaChatEmbedder(embeddings, SilentLogger())
 
-    assert await embedder.embed(["a", "b"]) == [[0.1, 0.2], [0.3, 0.4]]
+    assert await embedder.aembed_documents(["a", "b"]) == [[0.1, 0.2], [0.3, 0.4]]
     embeddings.aembed_documents.assert_awaited_once_with(["a", "b"])
 
-    assert await embedder.embed(["q"], query=True) == [[0.5, 0.6]]
+    assert await embedder.aembed_query("q") == [0.5, 0.6]
     embeddings.aembed_query.assert_awaited_once_with("q")
 
 
@@ -256,8 +256,8 @@ async def test_gigachat_embedder_documents_and_query() -> None:
 async def test_gigachat_embedder_empty_short_circuits() -> None:
     embeddings = MagicMock()
     embeddings.aembed_documents = AsyncMock()
-    embedder = GigaChatEmbedder(embeddings)
-    assert await embedder.embed([]) == []
+    embedder = GigaChatEmbedder(embeddings, SilentLogger())
+    assert await embedder.aembed_documents([]) == []
     embeddings.aembed_documents.assert_not_called()
 
 
@@ -265,9 +265,9 @@ async def test_gigachat_embedder_empty_short_circuits() -> None:
 async def test_gigachat_embedder_wraps_errors() -> None:
     embeddings = MagicMock()
     embeddings.aembed_documents = AsyncMock(side_effect=RuntimeError("boom"))
-    embedder = GigaChatEmbedder(embeddings)
+    embedder = GigaChatEmbedder(embeddings, SilentLogger())
     with pytest.raises(EmbeddingsUnavailable, match="boom"):
-        await embedder.embed(["x"])
+        await embedder.aembed_documents(["x"])
 
 
 def test_build_giga_chat_wires_settings() -> None:
@@ -287,7 +287,7 @@ def test_build_giga_embedder_wires_settings() -> None:
         gigachat_verify_ssl=False,
         gigachat_embedder_model="Embeddings-2",
     )
-    embedder = build_giga_embedder(settings)
+    embedder = build_giga_embedder(settings, SilentLogger())
     assert isinstance(embedder, GigaChatEmbedder)
     assert isinstance(embedder._embeddings, GigaChatEmbeddings)
     assert embedder._embeddings.credentials == settings.gigachat_credentials

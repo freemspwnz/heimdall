@@ -4,7 +4,7 @@ import uvicorn
 from dotenv import load_dotenv
 
 from .infrastructure.aiohttp import AgentClient, make_client_session
-from .infrastructure.deps import Container
+from .infrastructure.container import Container
 from .infrastructure.graph import LangGraphRunner, build_graph
 from .infrastructure.settings import Settings
 from .presentation.api import create_app

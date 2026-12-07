@@ -1,8 +1,9 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from langchain_core.embeddings import Embeddings
 
-from heimdall.application.protocols import Embedder, Graph, VectorStore
+from heimdall.application.protocols import Graph, VectorStore
 
 from .routes import router
 
@@ -11,7 +12,7 @@ def create_app(
     *,
     graph: Graph,
     store: VectorStore,
-    embedder: Embedder,
+    embedder: Embeddings,
     knowledge_dir: Path,
 ) -> FastAPI:
     app = FastAPI()

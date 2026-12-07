@@ -1,6 +1,6 @@
 import asyncpg
+from langchain_core.embeddings import Embeddings
 
-from heimdall.application.protocols import Embedder
 from heimdall.domain.models import Chunk
 
 from ..constants import RETRIEVE_TOP_K
@@ -17,7 +17,7 @@ class PgVectorStore:
         finally:
             await conn.close()
 
-    async def upsert(self, chunks: list[Chunk], embedder: Embedder) -> None:
+    async def upsert(self, chunks: list[Chunk], embedder: Embeddings) -> None:
         await self.ensure_schema()
         if not chunks:
             conn = await asyncpg.connect(self._dsn)
@@ -29,7 +29,7 @@ class PgVectorStore:
             finally:
                 await conn.close()
             return
-        vectors = await embedder.embed([chunk.text for chunk in chunks])
+        vectors = await embedder.aembed_documents([chunk.text for chunk in chunks])
         dimension = len(vectors[0])
         conn = await asyncpg.connect(self._dsn)
         try:
@@ -65,10 +65,10 @@ class PgVectorStore:
     async def search(
         self,
         query: str,
-        embedder: Embedder,
+        embedder: Embeddings,
         k: int = RETRIEVE_TOP_K,
     ) -> list[Chunk]:
-        query_vector = (await embedder.embed([query], query=True))[0]
+        query_vector = await embedder.aembed_query(query)
         conn = await asyncpg.connect(self._dsn)
         try:
             rows = await conn.fetch(

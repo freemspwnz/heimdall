@@ -1,10 +1,12 @@
 from pathlib import Path
 
+from langchain_core.embeddings import Embeddings
+
 from heimdall.domain.chunker import chunk_markdown
 from heimdall.domain.models import Chunk
 
 from ..exceptions import KnowledgeUnavailable
-from ..protocols import Embedder, VectorStore
+from ..protocols import VectorStore
 
 _INVENTORY = "inventory.md"
 _RUNBOOKS_GLOB = "*.md"
@@ -13,7 +15,7 @@ _RUNBOOKS_GLOB = "*.md"
 async def ingest(
     knowledge_dir: Path,
     store: VectorStore,
-    embedder: Embedder,
+    embedder: Embeddings,
 ) -> int:
     chunks = _load_chunks(knowledge_dir)
     await store.upsert(chunks, embedder)

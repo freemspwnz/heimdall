@@ -1,6 +1,7 @@
 import math
 
-from heimdall.application.protocols import Embedder
+from langchain_core.embeddings import Embeddings
+
 from heimdall.domain.models import Chunk
 
 from ..constants import RETRIEVE_TOP_K
@@ -10,11 +11,11 @@ class InMemoryVectorStore:
     def __init__(self) -> None:
         self._items: list[tuple[Chunk, list[float]]] = []
 
-    async def upsert(self, chunks: list[Chunk], embedder: Embedder) -> None:
+    async def upsert(self, chunks: list[Chunk], embedder: Embeddings) -> None:
         if not chunks:
             self._items = []
             return
-        vectors = await embedder.embed([chunk.text for chunk in chunks])
+        vectors = await embedder.aembed_documents([chunk.text for chunk in chunks])
         self._items = list(zip(chunks, vectors, strict=True))
 
     async def list_chunks(self) -> list[Chunk]:
@@ -23,12 +24,12 @@ class InMemoryVectorStore:
     async def search(
         self,
         query: str,
-        embedder: Embedder,
+        embedder: Embeddings,
         k: int = RETRIEVE_TOP_K,
     ) -> list[Chunk]:
         if not self._items:
             return []
-        query_vector = (await embedder.embed([query], query=True))[0]
+        query_vector = await embedder.aembed_query(query)
         scored: list[tuple[float, int, Chunk]] = [
             (self._cosine_similarity(query_vector, vector), index, chunk)
             for index, (chunk, vector) in enumerate(self._items)

@@ -1,18 +1,18 @@
 from typing import Protocol
 
-from heimdall.domain.models import Chunk
+from langchain_core.embeddings import Embeddings
 
-from .embedder import Embedder
+from heimdall.domain.models import Chunk
 
 
 class VectorStore(Protocol):
-    async def upsert(self, chunks: list[Chunk], embedder: Embedder) -> None: ...
+    async def upsert(self, chunks: list[Chunk], embedder: Embeddings) -> None: ...
 
     async def list_chunks(self) -> list[Chunk]: ...
 
     async def search(
         self,
         query: str,
-        embedder: Embedder,
+        embedder: Embeddings,
         k: int = 5,
     ) -> list[Chunk]: ...

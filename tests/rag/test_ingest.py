@@ -8,20 +8,20 @@ from heimdall.domain.models import Chunk
 from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
 from heimdall.infrastructure.embedders.fake import KEYWORDS
 from heimdall.infrastructure.store import InMemoryVectorStore, PgVectorStore
+from langchain_core.embeddings import Embeddings
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge"
 TUNNEL_QUERY = "Почему отвалился tunnel 3x-ui"
 DSN = "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
 
 
-class _UnavailableEmbedder:
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        del texts, query
+class _UnavailableEmbedder(Embeddings):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        del texts
+        raise EmbeddingsUnavailable("embeddings down")
+
+    def embed_query(self, text: str) -> list[float]:
+        del text
         raise EmbeddingsUnavailable("embeddings down")
 
 

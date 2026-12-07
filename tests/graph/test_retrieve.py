@@ -4,12 +4,12 @@ from typing import cast
 
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
-from heimdall.application.protocols import Embedder
 from heimdall.domain.models import Chunk
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph.nodes.retrieve import retrieve
 from heimdall.infrastructure.graph.state import GraphState
 from heimdall.infrastructure.store import InMemoryVectorStore
+from langchain_core.embeddings import Embeddings
 from tests.support import RecordingLogger, SilentLogger
 
 QUESTION = "что с alpha?"
@@ -23,32 +23,30 @@ class RecordingStore(InMemoryVectorStore):
     async def search(
         self,
         query: str,
-        embedder: Embedder,
+        embedder: Embeddings,
         k: int = 5,
     ) -> list[Chunk]:
         self.searches += 1
         return await super().search(query, embedder, k=k)
 
 
-class DownEmbedder:
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        del texts, query
+class DownEmbedder(Embeddings):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        del texts
+        raise EmbeddingsUnavailable("down")
+
+    def embed_query(self, text: str) -> list[float]:
+        del text
         raise EmbeddingsUnavailable("down")
 
 
-class BoomEmbedder:
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        del texts, query
+class BoomEmbedder(Embeddings):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        del texts
+        raise RuntimeError("boom")
+
+    def embed_query(self, text: str) -> list[float]:
+        del text
         raise RuntimeError("boom")
 
 
@@ -56,7 +54,7 @@ class CancelSearch(InMemoryVectorStore):
     async def search(
         self,
         query: str,
-        embedder: Embedder,
+        embedder: Embeddings,
         k: int = 5,
     ) -> list[Chunk]:
         del query, embedder, k

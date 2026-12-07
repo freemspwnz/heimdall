@@ -5,11 +5,11 @@ from typing import Any
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.domain.models import Chunk, Observation
-from heimdall.infrastructure.deps import GraphDeps
 from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import build_graph
+from heimdall.infrastructure.graph import GraphDeps, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
+from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -96,14 +96,13 @@ class FakeVictoriaMetrics:
         return Observation(source="victoriametrics", ok=True, payload=self._payload)
 
 
-class BrokenEmbedder:
-    async def embed(
-        self,
-        texts: list[str],
-        *,
-        query: bool = False,
-    ) -> list[list[float]]:
-        del texts, query
+class BrokenEmbedder(Embeddings):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        del texts
+        raise EmbeddingsUnavailable("503 embeddings down")
+
+    def embed_query(self, text: str) -> list[float]:
+        del text
         raise EmbeddingsUnavailable("503 embeddings down")
 
 
