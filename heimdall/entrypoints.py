@@ -15,7 +15,7 @@ INGEST_FAILED = "не удалось проиндексировать базу �
 
 
 async def serve() -> int:
-    load_dotenv()
+    load_dotenv(override=True)
     settings = Settings()
     async with Container.open(settings) as c:
         app_deps = FastAPIDeps(
