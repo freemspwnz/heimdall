@@ -2,7 +2,8 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from heimdall.infrastructure.aiohttp import LokiClient
+from heimdall.application.exceptions import HttpError
+from heimdall.infrastructure.agent.tools import Loki
 from heimdall.infrastructure.constants import MAX_OBSERVATION_LINES
 
 
@@ -30,7 +31,7 @@ async def test_loki_query_ok_truncates_and_flattens() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{container="postgres"}', since="15m")
     assert obs.ok is True
     assert obs.source == "loki"
@@ -64,7 +65,7 @@ async def test_loki_prefixes_container_name_label() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{container_name="postgres"}')
     assert obs.payload == "container_name=postgres FATAL: sorry"
 
@@ -81,7 +82,7 @@ async def test_loki_timeout_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_Timeout())
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{container="postgres"}')
     assert obs.ok is False
     assert obs.error
@@ -91,7 +92,7 @@ async def test_loki_timeout_becomes_observation_error() -> None:
 async def test_loki_http_500_is_observation_error() -> None:
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, "nope"))
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{job="traefik"}')
     assert obs.ok is False
     assert "500" in (obs.error or "")
@@ -99,19 +100,17 @@ async def test_loki_http_500_is_observation_error() -> None:
 
 @pytest.mark.asyncio
 async def test_loki_client_error_becomes_observation_error() -> None:
-    import aiohttp
-
     session = MagicMock()
 
     class _ClientErr:
         async def __aenter__(self) -> None:
-            raise aiohttp.ClientError("boom")
+            raise HttpError("boom")
 
         async def __aexit__(self, *args: object) -> None:
             return None
 
     session.get = MagicMock(return_value=_ClientErr())
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{container="postgres"}')
     assert obs.ok is False
     assert "boom" in (obs.error or "")
@@ -122,7 +121,7 @@ async def test_loki_http_500_error_is_truncated() -> None:
     huge = "x" * 8000
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, huge))
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{job="traefik"}')
     assert obs.ok is False
     assert obs.error is not None
@@ -135,7 +134,7 @@ async def test_loki_empty_streams_is_ok() -> None:
     body: dict[str, object] = {"data": {"result": []}}
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = LokiClient("http://loki:3100", session)
+    client = Loki("http://loki:3100", session)
     obs = await client.query('{container="missing"}')
     assert obs.ok is True
     assert obs.source == "loki"

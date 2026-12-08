@@ -47,7 +47,7 @@ def test_log_level_comes_from_settings(capsys: pytest.CaptureFixture[str]) -> No
 def test_loguru_and_get_logger_stay_inside_the_composition_root() -> None:
     root = Path("heimdall")
     _ALLOWED_GET_LOGGER = {
-        root / "infrastructure" / "container.py",
+        root / "entrypoints.py",
         root / "infrastructure" / "celery" / "tasks.py",
     }
     logger_pkg = root / "infrastructure" / "logger"

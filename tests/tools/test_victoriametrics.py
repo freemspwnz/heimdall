@@ -2,7 +2,8 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from heimdall.infrastructure.aiohttp import VictoriaMetricsClient
+from heimdall.application.exceptions import HttpError
+from heimdall.infrastructure.agent.tools import VictoriaMetrics
 
 
 def _response(status: int, body: dict[str, object] | str) -> MagicMock:
@@ -31,7 +32,7 @@ async def test_vm_query_formats_vector() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is True
     assert obs.source == "victoriametrics"
@@ -48,7 +49,7 @@ async def test_vm_query_formats_vector() -> None:
 async def test_vm_http_500_is_observation_error() -> None:
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, "boom"))
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is False
     assert "500" in (obs.error or "")
@@ -66,7 +67,7 @@ async def test_vm_timeout_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_Timeout())
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is False
     assert obs.error
@@ -74,19 +75,17 @@ async def test_vm_timeout_becomes_observation_error() -> None:
 
 @pytest.mark.asyncio
 async def test_vm_client_error_becomes_observation_error() -> None:
-    import aiohttp
-
     session = MagicMock()
 
     class _ClientErr:
         async def __aenter__(self) -> None:
-            raise aiohttp.ClientError("boom")
+            raise HttpError("boom")
 
         async def __aexit__(self, *args: object) -> None:
             return None
 
     session.get = MagicMock(return_value=_ClientErr())
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is False
     assert "boom" in (obs.error or "")
@@ -97,7 +96,7 @@ async def test_vm_http_500_error_is_truncated() -> None:
     huge = "x" * 8000
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, huge))
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is False
     assert obs.error is not None
@@ -113,7 +112,7 @@ async def test_vm_empty_result_is_ok() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = VictoriaMetricsClient("http://vm:8428", session)
+    client = VictoriaMetrics("http://vm:8428", session)
     obs = await client.query("pg_up")
     assert obs.ok is True
     assert obs.source == "victoriametrics"

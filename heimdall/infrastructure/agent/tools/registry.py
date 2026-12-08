@@ -1,7 +1,10 @@
 from langchain_core.tools import BaseTool, tool
 
-from heimdall.application.protocols import Docker, Loki, VictoriaMetrics
 from heimdall.domain.models import Observation
+
+from .docker import Docker
+from .loki import Loki
+from .victoriametrics import VictoriaMetrics
 
 LOKI_QUERY = "loki_query"
 VM_QUERY = "vm_query"

@@ -1,7 +1,7 @@
 import json
 
-import aiohttp
-
+from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import HttpClient
 from heimdall.domain.models import Observation
 
 from .utils import fail, ok, timeout, truncate_payload
@@ -11,16 +11,16 @@ _QUERY_PATH = "/api/v1/query"
 _EMPTY_PAYLOAD = "no data"
 
 
-class VictoriaMetricsClient:
-    def __init__(self, base_url: str, session: aiohttp.ClientSession) -> None:
+class VictoriaMetrics:
+    def __init__(self, base_url: str, http: HttpClient) -> None:
         self._base_url = base_url.rstrip("/")
-        self._session = session
+        self._http = http
 
     async def query(self, metricsql: str) -> Observation:
         url = f"{self._base_url}{_QUERY_PATH}"
         params: dict[str, str] = {"query": metricsql}
         try:
-            async with self._session.get(url, params=params, timeout=timeout()) as resp:
+            async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
@@ -34,7 +34,7 @@ class VictoriaMetricsClient:
                 return ok(_SOURCE, truncate_payload("\n".join(lines)))
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     @staticmethod

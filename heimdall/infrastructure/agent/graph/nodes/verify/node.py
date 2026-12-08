@@ -2,9 +2,9 @@ from dataclasses import asdict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from heimdall.application.protocols import ChatModel, Docker
+from heimdall.application.protocols import ChatModel
 
-from ....tools import DOCKER_INSPECT
+from ....tools import DOCKER_INSPECT, Docker
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report, _text
 from ..context import context

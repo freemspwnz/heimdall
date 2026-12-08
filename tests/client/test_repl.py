@@ -3,6 +3,7 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -14,8 +15,9 @@ from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_grap
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.agent.stores import InMemoryVectorStore
-from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
+from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from heimdall.presentation.api import FastAPIDeps, create_app
+from heimdall.presentation.cli import AgentClient
 from heimdall.presentation.cli.repl import (
     AGENT_UNAVAILABLE,
     ASK_FAILED,
@@ -34,6 +36,12 @@ from tests.support import (
 )
 
 POSTGRES_QUESTION = "Что с postgres?"
+
+
+@asynccontextmanager
+async def _http() -> AsyncIterator[AiohttpClient]:
+    async with build_tcp_session(force_close=True) as session:
+        yield AiohttpClient(session, SilentLogger())
 
 
 class FakeScheduler:
@@ -160,7 +168,7 @@ async def test_client_ask_parses_report(
 ) -> None:
     app = _app(LangGraphRunner(graph_without_proposal()))
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             client = AgentClient(base_url, http)
             events = [e async for e in client.ask("ping")]
         assert any(e.type == "report" and e.text for e in events)
@@ -174,7 +182,7 @@ async def test_two_asks_reuse_same_session(
     """Regression: keep-alive after SSE used to break the second ask."""
     app = _app(LangGraphRunner(graph_without_proposal()))
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             client = AgentClient(base_url, http)
             first = [e async for e in client.ask("ping")]
             second = [e async for e in client.ask("pong")]
@@ -190,7 +198,7 @@ async def test_client_ask_and_resume_hitl(
     docker = FakeDocker()
     app = _app(LangGraphRunner(graph_with_restart(docker)))
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             client = AgentClient(base_url, http)
             events = []
             async for event in client.ask(POSTGRES_QUESTION):
@@ -224,7 +232,7 @@ async def test_repl_confirms_hitl(
     outputs: list[str] = []
 
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),
@@ -252,7 +260,7 @@ async def test_repl_cyrillic_yes_does_not_restart(
     outputs: list[str] = []
 
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),
@@ -271,7 +279,7 @@ async def test_repl_cyrillic_yes_does_not_restart(
 @pytest.mark.asyncio
 async def test_repl_unavailable_agent_returns_1() -> None:
     outputs: list[str] = []
-    async with make_client_session() as http:
+    async with _http() as http:
         code = await run_repl(
             AgentClient("http://127.0.0.1:1", http),
             input_fn=lambda: "ping",
@@ -306,7 +314,7 @@ async def test_repl_confirm_does_not_block_event_loop(
 
     async for base_url in serve_app(app):
         watch = asyncio.create_task(watchdog())
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),
@@ -330,7 +338,7 @@ async def test_repl_hitl_then_second_ask(
     outputs: list[str] = []
 
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),
@@ -355,7 +363,7 @@ async def test_repl_connector_error_after_start_continues(
     answers: Iterator[str] = iter(["ping", "pong", "exit"])
     call_count = {"n": 0}
 
-    from heimdall.infrastructure.aiohttp import cli as cli_mod
+    import heimdall.presentation.cli.client as cli_mod
 
     original_ask = cli_mod.AgentClient.ask
 
@@ -369,7 +377,7 @@ async def test_repl_connector_error_after_start_continues(
     monkeypatch.setattr(cli_mod.AgentClient, "ask", flaky_ask)
 
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),
@@ -379,7 +387,7 @@ async def test_repl_connector_error_after_start_continues(
         joined = "\n".join(outputs)
         assert AGENT_UNAVAILABLE not in joined
         assert ASK_FAILED in joined
-        assert "ClientConnectorError" in joined
+        assert "HttpError" in joined
         return
 
 
@@ -395,7 +403,7 @@ async def test_repl_ingest_prints_queued_task_id(
     outputs: list[str] = []
 
     async for base_url in serve_app(app):
-        async with make_client_session() as http:
+        async with _http() as http:
             code = await run_repl(
                 AgentClient(base_url, http),
                 input_fn=lambda: next(answers),

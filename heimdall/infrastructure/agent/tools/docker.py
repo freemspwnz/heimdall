@@ -1,11 +1,11 @@
 import json
 from urllib.parse import quote
 
-import aiohttp
-
+from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import HttpClient
 from heimdall.domain.models import Observation
 
-from ..constants import NEVER_RESTART
+from ...constants import NEVER_RESTART
 from .utils import fail, ok, timeout, truncate_payload
 
 _SOURCE = "docker"
@@ -23,16 +23,16 @@ _STATE_KEYS = (
 )
 
 
-class DockerClient:
-    def __init__(self, docker_host: str, session: aiohttp.ClientSession) -> None:
+class Docker:
+    def __init__(self, docker_host: str, http: HttpClient) -> None:
         self._docker_host = docker_host
-        self._session = session
+        self._http = http
 
     async def ps(self) -> Observation:
         url = self._engine_url("/containers/json")
         params: dict[str, str] = {"all": "1"}
         try:
-            async with self._session.get(url, params=params, timeout=timeout()) as resp:
+            async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
@@ -50,13 +50,13 @@ class DockerClient:
                 return ok(_SOURCE, truncate_payload("\n".join(lines)))
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     async def inspect(self, name: str) -> Observation:
         url = self._engine_url(f"/containers/{self._container_segment(name)}/json")
         try:
-            async with self._session.get(url, timeout=timeout()) as resp:
+            async with self._http.get(url, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
@@ -69,7 +69,7 @@ class DockerClient:
                 return ok(_SOURCE, truncate_payload(text))
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     async def logs(self, name: str, tail: int = 100) -> Observation:
@@ -80,7 +80,7 @@ class DockerClient:
             "tail": str(tail),
         }
         try:
-            async with self._session.get(url, params=params, timeout=timeout()) as resp:
+            async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 if resp.status != 200:
                     text = await resp.text()
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
@@ -88,7 +88,7 @@ class DockerClient:
                 return ok(_SOURCE, truncate_payload(self._logs_text(raw)))
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     async def restart(self, name: str) -> Observation:
@@ -96,14 +96,14 @@ class DockerClient:
             return fail(_SOURCE, f"{name} restart is forbidden")
         url = self._engine_url(f"/containers/{self._container_segment(name)}/restart")
         try:
-            async with self._session.post(url, timeout=timeout()) as resp:
+            async with self._http.post(url, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status not in (200, 204):
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
                 return ok(_SOURCE, text)
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     @staticmethod

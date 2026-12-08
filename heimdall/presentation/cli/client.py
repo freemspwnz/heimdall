@@ -5,35 +5,27 @@ from collections.abc import AsyncIterator, Callable
 from typing import cast
 from urllib.parse import urljoin
 
-import aiohttp
-
 from heimdall.application.exceptions import IngestError
 from heimdall.application.models import RunEvent, RunEventType
+from heimdall.application.protocols import HttpClient, HttpResponse
 from heimdall.domain.models import Action
+from heimdall.infrastructure.aiohttp import build_timeout
 
 # SSE ask can run for minutes (GigaChat + tools)
-_ASK_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10)
-_RESUME_TIMEOUT = aiohttp.ClientTimeout(total=30, sock_connect=10)
-_PROBE_TIMEOUT = aiohttp.ClientTimeout(total=5, sock_connect=5)
-_INGEST_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10)
-_INGEST_STATUS_TIMEOUT = aiohttp.ClientTimeout(total=30, sock_connect=10)
+_ASK_TIMEOUT = build_timeout(total=None, sock_connect=10)
+_RESUME_TIMEOUT = build_timeout(total=30, sock_connect=10)
+_PROBE_TIMEOUT = build_timeout(total=5, sock_connect=5)
+_INGEST_TIMEOUT = build_timeout(total=None, sock_connect=10)
+_INGEST_STATUS_TIMEOUT = build_timeout(total=30, sock_connect=10)
 _INGEST_POLL_INTERVAL = 2.0
 _INGEST_POLL_TIMEOUT = 300.0
-
-
-def make_client_session() -> aiohttp.ClientSession:
-    """Session safe to reuse after SSE: force-close avoids stale keep-alive sockets."""
-    return aiohttp.ClientSession(
-        connector=aiohttp.TCPConnector(force_close=True),
-        timeout=_ASK_TIMEOUT,
-    )
 
 
 class AgentClient:
     def __init__(
         self,
         base_url: str,
-        http: aiohttp.ClientSession,
+        http: HttpClient,
     ) -> None:
         self._base_url = base_url.rstrip("/") + "/"
         self._http = http
@@ -52,7 +44,7 @@ class AgentClient:
             headers={"Connection": "close"},
         ) as resp:
             resp.raise_for_status()
-            async for event in self._iter_sse(resp.content):
+            async for event in self._iter_sse(resp):
                 yield event
 
     async def resume(self, run_id: str, decision: bool) -> None:
@@ -81,6 +73,8 @@ class AgentClient:
             if resp.status >= 400:
                 raise IngestError(await self._response_detail(resp))
             payload = await resp.json()
+            if not isinstance(payload, dict):
+                raise IngestError("invalid ingest response payload")
             task_id = payload.get("task_id")
             if not isinstance(task_id, str) or not task_id:
                 raise IngestError("ingest response missing task_id")
@@ -117,9 +111,9 @@ class AgentClient:
                 raise IngestError("invalid ingest status payload")
             return payload
 
-    async def _iter_sse(self, content: aiohttp.StreamReader) -> AsyncIterator[RunEvent]:
+    async def _iter_sse(self, resp: HttpResponse) -> AsyncIterator[RunEvent]:
         buffer = ""
-        async for raw in content.iter_any():
+        async for raw in resp.aiter_bytes():
             buffer += raw.decode("utf-8", errors="replace")
             while "\n\n" in buffer:
                 block, buffer = buffer.split("\n\n", 1)
@@ -157,7 +151,7 @@ class AgentClient:
         )
 
     @staticmethod
-    async def _response_detail(resp: aiohttp.ClientResponse) -> str:
+    async def _response_detail(resp: HttpResponse) -> str:
         try:
             payload = await resp.json(content_type=None)
         except json.JSONDecodeError:

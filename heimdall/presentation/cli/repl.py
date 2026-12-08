@@ -2,11 +2,10 @@ import asyncio
 import readline  # noqa: F401  # side-effect: hook GNU readline into input()
 from collections.abc import Awaitable, Callable
 
-import aiohttp
-
-from heimdall.application.exceptions import IngestError
+from heimdall.application.exceptions import HttpError, IngestError
 from heimdall.domain.models import Action
-from heimdall.infrastructure.aiohttp import AgentClient
+
+from .client import AgentClient
 
 AGENT_UNAVAILABLE = "агент не запущен, запустите python -m heimdall serve"
 ASK_FAILED = "не удалось выполнить запрос"
@@ -24,11 +23,7 @@ InputFn = Callable[[], str | None]
 
 _CLIENT_ERRORS = (
     TimeoutError,
-    aiohttp.ClientConnectorError,
-    aiohttp.ClientOSError,
-    aiohttp.ServerDisconnectedError,
-    aiohttp.ClientPayloadError,
-    aiohttp.ClientResponseError,
+    HttpError,
     OSError,
 )
 

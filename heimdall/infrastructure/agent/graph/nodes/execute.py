@@ -1,7 +1,6 @@
 from dataclasses import asdict
 
-from heimdall.application.protocols import Docker
-
+from ...tools import Docker
 from ..state import GraphState, StateUpdate
 from ..utils import _text
 

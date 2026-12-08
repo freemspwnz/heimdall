@@ -12,3 +12,7 @@ class IngestError(Exception):
 
 class KnowledgeUnavailable(Exception):
     pass
+
+
+class HttpError(Exception):
+    pass

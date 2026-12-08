@@ -1,11 +1,11 @@
 import json
 import time
 
-import aiohttp
-
+from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import HttpClient
 from heimdall.domain.models import Observation
 
-from ..constants import MAX_OBSERVATION_CHARS, MAX_OBSERVATION_LINES
+from ...constants import MAX_OBSERVATION_CHARS, MAX_OBSERVATION_LINES
 from .utils import fail, ok, timeout, truncate_payload
 
 _SOURCE = "loki"
@@ -15,10 +15,10 @@ _EMPTY_PAYLOAD = "no streams"
 _LABEL_KEYS = ("container_name", "container", "service")
 
 
-class LokiClient:
-    def __init__(self, base_url: str, session: aiohttp.ClientSession) -> None:
+class Loki:
+    def __init__(self, base_url: str, http: HttpClient) -> None:
         self._base_url = base_url.rstrip("/")
-        self._session = session
+        self._http = http
 
     async def query(self, logql: str, since: str = "15m") -> Observation:
         url = f"{self._base_url}{_QUERY_PATH}"
@@ -33,7 +33,7 @@ class LokiClient:
         }
 
         try:
-            async with self._session.get(url, params=params, timeout=timeout()) as resp:
+            async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
                     return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
@@ -47,7 +47,7 @@ class LokiClient:
                 return ok(_SOURCE, truncate_payload(self._tail_window(lines)))
         except TimeoutError as exc:
             return fail(_SOURCE, str(exc) or "timeout")
-        except aiohttp.ClientError as exc:
+        except HttpError as exc:
             return fail(_SOURCE, str(exc))
 
     @staticmethod
