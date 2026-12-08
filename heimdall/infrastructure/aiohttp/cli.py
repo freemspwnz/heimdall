@@ -1,5 +1,7 @@
+import asyncio
 import json
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from typing import cast
 from urllib.parse import urljoin
 
@@ -9,11 +11,14 @@ from heimdall.application.exceptions import IngestError
 from heimdall.application.models import RunEvent, RunEventType
 from heimdall.domain.models import Action
 
-# SSE ask can run for minutes (GigaChat + tools); do not apply a total timeout.
+# SSE ask can run for minutes (GigaChat + tools)
 _ASK_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10)
 _RESUME_TIMEOUT = aiohttp.ClientTimeout(total=30, sock_connect=10)
 _PROBE_TIMEOUT = aiohttp.ClientTimeout(total=5, sock_connect=5)
 _INGEST_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=10)
+_INGEST_STATUS_TIMEOUT = aiohttp.ClientTimeout(total=30, sock_connect=10)
+_INGEST_POLL_INTERVAL = 2.0
+_INGEST_POLL_TIMEOUT = 300.0
 
 
 def make_client_session() -> aiohttp.ClientSession:
@@ -60,7 +65,13 @@ class AgentClient:
         ) as resp:
             resp.raise_for_status()
 
-    async def ingest(self) -> str:
+    async def ingest(self, *, on_queued: Callable[[str], None] | None = None) -> int:
+        task_id = await self._enqueue_ingest()
+        if on_queued is not None:
+            on_queued(task_id)
+        return await self._wait_ingest(task_id)
+
+    async def _enqueue_ingest(self) -> str:
         url = urljoin(self._base_url, "v1/ingest")
         async with self._http.post(
             url,
@@ -74,6 +85,37 @@ class AgentClient:
             if not isinstance(task_id, str) or not task_id:
                 raise IngestError("ingest response missing task_id")
             return task_id
+
+    async def _wait_ingest(self, task_id: str) -> int:
+        deadline = time.monotonic() + _INGEST_POLL_TIMEOUT
+        while time.monotonic() < deadline:
+            job = await self._get_ingest_status(task_id)
+            if job["status"] == "success":
+                count = job.get("count")
+                if not isinstance(count, int):
+                    raise IngestError("ingest success without count")
+                return count
+            if job["status"] == "failure":
+                error = job.get("error")
+                raise IngestError(
+                    error if isinstance(error, str) and error else "ingest failed"
+                )
+            await asyncio.sleep(_INGEST_POLL_INTERVAL)
+        raise IngestError(f"ingest timed out after {_INGEST_POLL_TIMEOUT:.0f}s")
+
+    async def _get_ingest_status(self, task_id: str) -> dict[str, object]:
+        url = urljoin(self._base_url, f"v1/ingest/{task_id}")
+        async with self._http.get(
+            url,
+            timeout=_INGEST_STATUS_TIMEOUT,
+            headers={"Connection": "close"},
+        ) as resp:
+            if resp.status >= 400:
+                raise IngestError(await self._response_detail(resp))
+            payload = await resp.json()
+            if not isinstance(payload, dict):
+                raise IngestError("invalid ingest status payload")
+            return payload
 
     async def _iter_sse(self, content: aiohttp.StreamReader) -> AsyncIterator[RunEvent]:
         buffer = ""

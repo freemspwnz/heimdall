@@ -2,13 +2,11 @@ from typing import Any, Self
 
 from loguru import logger
 
-from heimdall.application.protocols import Logger
-
 from ..settings import Settings
 from .setup import setup_logging
 
 
-class LoguruLogger(Logger):
+class LoguruLogger:
     """Loguru adapter implementing the Logger protocol."""
 
     __slots__ = ("_bound_context", "_core")
@@ -74,10 +72,10 @@ class LoguruLogger(Logger):
         self._core.opt(depth=2, exception=exc_info).bind(**payload).log(level, message)
 
 
-def get_logger(settings: Settings) -> Logger:
+def get_logger(settings: Settings) -> LoguruLogger:
     """Factory for a typed logger instance."""
     setup_logging(
-        [settings.gigachat_credentials, settings.postgres_dsn],
+        [settings.gigachat_credentials, settings.postgres_dsn, settings.redis_url],
         level=settings.log_level,
     )
     return LoguruLogger(logger)

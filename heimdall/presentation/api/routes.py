@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
-from heimdall.application.models import RunEvent
+from heimdall.application.models import RunEvent, TaskResult
 
 from .deps import DecideDep, InvestigateDep, LoggerDep, SchedulerDep
 from .models import AskBody, ResumeBody
@@ -43,6 +43,15 @@ async def ingest_knowledge(
     task_id = scheduler.enqueue_ingest()
     bg_tasks.add_task(logger.info, "ingest queued task_id={}", task_id)
     return {"task_id": task_id}
+
+
+@router.get("/v1/ingest/{task_id}")
+async def ingest_status(
+    task_id: str,
+    scheduler: SchedulerDep,
+) -> TaskResult:
+    status = scheduler.get_ingest_status(task_id)
+    return status
 
 
 @router.post("/v1/ask")

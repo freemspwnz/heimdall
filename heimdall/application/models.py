@@ -12,3 +12,11 @@ class RunEvent:
     text: str = ""
     run_id: str | None = None
     action: Action | None = None
+
+
+@dataclass(frozen=True)
+class TaskResult:
+    task_id: str
+    status: Literal["pending", "started", "success", "failure"]
+    count: int | None = None
+    error: str | None = None

@@ -5,8 +5,8 @@ services:
       target: ${HEIMDALL_IMAGE_TARGET:-embeddings}
     image: heimdall:${HEIMDALL_IMAGE_TARGET:-embeddings}
     container_name: heimdall
-    env_file:
-      - .env
+#   depends_on: [redis]
+    env_file: [.env]
     environment:
       CHECKPOINT_PATH: /data/heimdall-checkpoints.sqlite
       HF_HOME: /data/hf
@@ -36,6 +36,26 @@ services:
       timeout: 5s
       retries: 3
       start_period: 3m
+
+  heimdall-worker:
+    image: heimdall:${HEIMDALL_IMAGE_TARGET:-embeddings}
+    container_name: heimdall-worker
+#   depends_on: [redis]
+    env_file: [.env]
+    environment:
+      CHECKPOINT_PATH: /data/heimdall-checkpoints.sqlite
+      HF_HOME: /data/hf
+      KNOWLEDGE_DIR: /app/docs/knowledge
+    volumes:
+      - ./docs/knowledge:/app/docs/knowledge:ro
+      - ./data/hf:/data/hf
+    networks: [monitoring]
+    command: celery -A heimdall.infrastructure.celery.app worker -l INFO -Q celery -c 1
+
+# redis:
+#   image: redis:7.4-alpine
+#   networks: [monitoring]
+#   container_name: redis
 
 networks:
   monitoring:

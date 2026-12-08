@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from heimdall.application.models import TaskResult
 from heimdall.application.use_cases import Decide, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
@@ -19,6 +20,7 @@ from heimdall.presentation.cli.repl import (
     AGENT_UNAVAILABLE,
     ASK_FAILED,
     INGEST_QUEUED,
+    INGESTED,
     run_repl,
 )
 from langchain_core.messages import AIMessage
@@ -35,11 +37,15 @@ POSTGRES_QUESTION = "Что с postgres?"
 
 
 class FakeScheduler:
-    def __init__(self, task_id: str = "test-task-id") -> None:
+    def __init__(self, task_id: str = "test-task-id", count: int = 1) -> None:
         self.task_id = task_id
+        self.count = count
 
     def enqueue_ingest(self) -> str:
         return self.task_id
+
+    def get_ingest_status(self, task_id: str) -> TaskResult:
+        return TaskResult(task_id, "success", count=self.count)
 
 
 class FakeDocker:
@@ -383,7 +389,7 @@ async def test_repl_ingest_prints_queued_task_id(
 ) -> None:
     app = _app(
         LangGraphRunner(graph_without_proposal()),
-        scheduler=FakeScheduler(task_id="queued-42"),
+        scheduler=FakeScheduler(task_id="queued-42", count=7),
     )
     answers: Iterator[str] = iter(["ingest", "exit"])
     outputs: list[str] = []
@@ -397,4 +403,5 @@ async def test_repl_ingest_prints_queued_task_id(
             )
         assert code == 0
         assert f"{INGEST_QUEUED}: queued-42" in outputs
+        assert f"{INGESTED}: 7" in outputs
         return

@@ -3,6 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
+from heimdall.application.models import TaskResult
 from heimdall.application.use_cases import Decide, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
@@ -23,13 +24,17 @@ from tests.support import (
 
 
 class FakeScheduler:
-    def __init__(self, task_id: str = "test-task-id") -> None:
+    def __init__(self, task_id: str = "test-task-id", count: int = 1) -> None:
         self.task_id = task_id
+        self.count = count
         self.calls = 0
 
     def enqueue_ingest(self) -> str:
         self.calls += 1
         return self.task_id
+
+    def get_ingest_status(self, task_id: str) -> TaskResult:
+        return TaskResult(task_id, "success", count=self.count)
 
 
 POSTGRES_QUESTION = "Что с postgres?"
@@ -232,3 +237,19 @@ async def test_ingest_queues_job() -> None:
     assert response.status_code == 202
     assert response.json() == {"task_id": "queued-1"}
     assert scheduler.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_ingest_status_returns_result() -> None:
+    scheduler = FakeScheduler(task_id="queued-1", count=3)
+    app = _app(LangGraphRunner(graph_without_proposal()), scheduler=scheduler)
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/v1/ingest/queued-1")
+    assert response.status_code == 200
+    assert response.json() == {
+        "task_id": "queued-1",
+        "status": "success",
+        "count": 3,
+        "error": None,
+    }

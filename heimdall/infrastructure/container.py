@@ -25,7 +25,7 @@ from .agent.embedders import (
 from .agent.llms import build_giga_chat
 from .agent.stores import PgVectorStore
 from .aiohttp import DockerClient, LokiClient, VictoriaMetricsClient
-from .celery import CeleryScheduler
+from .celery.scheduler import CeleryScheduler
 from .logger import get_logger
 from .settings import Settings
 
