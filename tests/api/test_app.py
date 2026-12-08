@@ -88,6 +88,7 @@ def _app(
             ),
             decide=Decide(graph),
             investigate=Investigate(graph),
+            logger=SilentLogger(),
         )
     )
 

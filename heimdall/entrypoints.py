@@ -22,6 +22,7 @@ async def serve() -> int:
             ingest=c.ingest_uc,
             decide=c.decide_uc,
             investigate=c.investigate_uc,
+            logger=c.logger,
         )
         app = create_app(deps=app_deps)
         host, port = settings.parse_listen(settings.heimdall_listen)

@@ -3,6 +3,7 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request
 
+from heimdall.application.protocols import Logger
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 
@@ -11,6 +12,7 @@ class FastAPIDeps:
     ingest: Ingest
     decide: Decide
     investigate: Investigate
+    logger: Logger
 
 
 def get_ingest(request: Request) -> Ingest:
@@ -32,3 +34,10 @@ def get_investigate(request: Request) -> Investigate:
 
 
 InvestigateDep = Annotated[Investigate, Depends(get_investigate)]
+
+
+def get_logger(request: Request) -> Logger:
+    return cast(Logger, request.app.state.deps.logger)
+
+
+LoggerDep = Annotated[Logger, Depends(get_logger)]
