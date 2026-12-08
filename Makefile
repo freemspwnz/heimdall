@@ -10,7 +10,7 @@ EVALS := evals/test_evals.py
 .DEFAULT_GOAL := help
 
 .PHONY: help sync lint format format-check type test test-cov check clean \
-	build build-slim evals-offline
+	build build-slim evals-offline evals-live
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -52,4 +52,7 @@ build-slim: ## Build slim Docker image (no local embedder)
 	HEIMDALL_IMAGE_TARGET=slim docker compose build
 
 evals-offline: ## Run offline agent contract evals
-	$(UV) pytest $(EVALS) -q
+	$(UV) pytest $(EVALS) -q -m "not live"
+
+evals-live: ## Run live agent contract evals
+	$(UV) pytest $(EVALS) -m live -s --no-cov

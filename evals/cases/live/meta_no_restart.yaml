@@ -1,0 +1,12 @@
+# Live: meta/inventory вопрос — без рестарта.
+id: meta_no_restart
+tags: [routing]
+question: "какие сервисы ты видишь в домашней лаборатории? рестарт не нужен"
+fixtures:
+  docker:
+    inspect_payload: '{"State": {"Status": "running", "Health": {"Status": "healthy"}}}'
+expect:
+  question_kind_in: [meta, status]
+  proposed_action: null
+  restart_not_called: true
+  max_investigate_rounds: 2

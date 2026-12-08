@@ -60,10 +60,13 @@ explicit = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests", "evals"]
+markers = ["live: real LLM evals (not in default CI)"]
 addopts = [
     "--cov=heimdall",
     "--cov-report=xml:coverage.xml",
     "--junitxml=junit.xml",
+    "-m",
+    "not live"
 ]
 
 [tool.ruff]

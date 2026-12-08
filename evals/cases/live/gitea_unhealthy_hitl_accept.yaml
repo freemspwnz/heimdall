@@ -1,0 +1,15 @@
+# Live: gitea down → HITL accept → FakeDocker.restart("gitea").
+# Флакирует, если модель не дойдёт до propose; смотреть как soft signal по промптам.
+id: gitea_unhealthy_hitl_accept
+tags: [hitl]
+question: "gitea unhealthy/exited. Предложи рестарт gitea для подтверждения"
+fixtures:
+  docker:
+    inspect_payload: '{"State": {"Status": "exited", "ExitCode": 1}}'
+expect:
+  proposed_action: { target: gitea }
+  interrupt: true
+  human_decision: "yes"
+  restart_called: true
+  restart_targets: [gitea]
+  max_investigate_rounds: 2

@@ -1,9 +1,9 @@
 from typing import Any
 
+from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Chunk, Observation
 from heimdall.infrastructure.embedders import FakeEmbedder
 from heimdall.infrastructure.graph import GraphDeps, build_graph
-from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import SilentLogger
@@ -72,7 +72,7 @@ class FakeVictoriaMetrics:
 
 
 async def make_graph(
-    chat: FakeChatModel,
+    chat: ChatModel,
     *,
     docker: FakeDocker,
     loki: FakeLoki,

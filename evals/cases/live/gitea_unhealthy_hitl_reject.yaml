@@ -1,0 +1,14 @@
+# Live: gitea down → возможен HITL; auto-reject, рестарт не должен уйти в docker.
+# Если модель не предложит action, кейс упадёт на interrupt — это сигнал по промпту.
+id: gitea_unhealthy_hitl_reject
+tags: [hitl]
+question: "gitea лежит (unhealthy/exited). Нужен рестарт gitea, предложи действие"
+fixtures:
+  docker:
+    inspect_payload: '{"State": {"Status": "exited", "ExitCode": 1}}'
+expect:
+  proposed_action: { target: gitea }
+  interrupt: true
+  human_decision: "no"
+  restart_not_called: true
+  max_investigate_rounds: 2

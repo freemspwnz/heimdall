@@ -11,6 +11,11 @@ def score(result: CaseResult, expect: dict) -> list[str]:
     ):
         failures.append("question_kind")
 
+    if allowed := expect.get("question_kind_in"):
+        kind = state.get("question_kind")
+        if kind not in allowed:
+            failures.append(f"question_kind_in want={allowed} got={kind}")
+
     if "proposed_action" in expect:
         wanted = expect["proposed_action"]
         got = state.get("proposed_action")
@@ -66,8 +71,11 @@ def score(result: CaseResult, expect: dict) -> list[str]:
             if m.lower() in report:
                 failures.append(f"report_forbids:{m}")
 
-    if "interrupt" in expect:
-        pass
+    if expect.get("interrupt") is True and not result.interrupted:
+        failures.append("interrupt_missing")
+
+    if expect.get("interrupt") is False and result.interrupted:
+        failures.append("unexpected_interrupt")
 
     if "min_investigate_rounds" in expect:
         rounds = state.get("investigate_rounds") or 0
