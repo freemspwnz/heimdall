@@ -2,8 +2,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncpg
 import pytest
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.store import PgVectorStore
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.stores import PgVectorStore
 
 
 @pytest.mark.asyncio
@@ -19,7 +19,7 @@ async def test_pg_empty_upsert_deletes_existing_rows() -> None:
     )
 
     with patch(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect",
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect",
         AsyncMock(return_value=conn),
     ):
         store = PgVectorStore("postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall")
@@ -43,7 +43,7 @@ async def test_pg_empty_upsert_ignores_missing_table() -> None:
     conn.close = AsyncMock()
 
     with patch(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect",
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect",
         AsyncMock(return_value=conn),
     ):
         store = PgVectorStore("postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall")

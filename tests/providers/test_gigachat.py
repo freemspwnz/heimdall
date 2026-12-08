@@ -2,9 +2,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from heimdall.application.exceptions import ChatUnavailable, EmbeddingsUnavailable
-from heimdall.infrastructure.embedders import GigaChatEmbedder, RAGFakeEmbedder
-from heimdall.infrastructure.embedders.gigachat import build_giga_embedder
-from heimdall.infrastructure.llms import (
+from heimdall.infrastructure.agent.embedders import GigaChatEmbedder, RAGFakeEmbedder
+from heimdall.infrastructure.agent.embedders.gigachat import build_giga_embedder
+from heimdall.infrastructure.agent.llms import (
     FakeChatModel,
     GigaChatChatModel,
     build_giga_chat,

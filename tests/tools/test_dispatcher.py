@@ -1,8 +1,8 @@
 import pytest
 from heimdall.domain.models import Observation
-from heimdall.infrastructure.graph.nodes.context import _facts_block
-from heimdall.infrastructure.graph.tools.dispatcher import Tools
-from heimdall.infrastructure.graph.tools.registry import (
+from heimdall.infrastructure.agent.graph.nodes.context import _facts_block
+from heimdall.infrastructure.agent.tools.dispatcher import Tools
+from heimdall.infrastructure.agent.tools.registry import (
     DOCKER_INSPECT,
     DOCKER_LOGS,
     DOCKER_PS,

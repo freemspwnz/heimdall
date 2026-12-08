@@ -4,10 +4,10 @@ from typing import Any
 
 import pytest
 from heimdall.domain.models import Chunk, Observation
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import GraphDeps, build_graph
-from heimdall.infrastructure.llms import FakeChatModel
-from heimdall.infrastructure.store import InMemoryVectorStore
+from heimdall.infrastructure.agent import GraphDeps, build_graph
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -583,7 +583,7 @@ async def test_graph_loads_named_runbook_without_embeddings(
     body = "Рестарт postgres рвёт активные соединения."
     (tmp_path / "postgres.md").write_text(body, encoding="utf-8")
     monkeypatch.setattr(
-        "heimdall.infrastructure.graph.paths.RUNBOOKS_DIR",
+        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         tmp_path,
     )
     chat = FakeChatModel(
@@ -630,7 +630,7 @@ async def test_preflight_runs_disk_fence_before_investigate(
     )
     (tmp_path / "demo.md").write_text(body, encoding="utf-8")
     monkeypatch.setattr(
-        "heimdall.infrastructure.graph.paths.RUNBOOKS_DIR",
+        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         tmp_path,
     )
     docker = FakeDocker()
@@ -680,7 +680,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        "heimdall.infrastructure.graph.paths.RUNBOOKS_DIR",
+        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         tmp_path,
     )
     docker = FakeDocker()

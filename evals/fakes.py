@@ -2,9 +2,9 @@ from typing import Any
 
 from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Chunk, Observation
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import GraphDeps, build_graph
-from heimdall.infrastructure.store import InMemoryVectorStore
+from heimdall.infrastructure.agent import GraphDeps, build_graph
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import SilentLogger
 

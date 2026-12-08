@@ -5,9 +5,9 @@ import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable, KnowledgeUnavailable
 from heimdall.application.use_cases import Ingest
 from heimdall.domain.models import Chunk
-from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
-from heimdall.infrastructure.embedders.fake import KEYWORDS
-from heimdall.infrastructure.store import InMemoryVectorStore, PgVectorStore
+from heimdall.infrastructure.agent.embedders import FakeEmbedder, RAGFakeEmbedder
+from heimdall.infrastructure.agent.embedders.fake import KEYWORDS
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore, PgVectorStore
 from langchain_core.embeddings import Embeddings
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge"
@@ -96,7 +96,7 @@ async def test_pgvector_ensure_schema_creates_extension(
     conn = _pg_connection()
     connect = AsyncMock(return_value=conn)
     monkeypatch.setattr(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect", connect
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect", connect
     )
     store = PgVectorStore(DSN)
     await store.ensure_schema()
@@ -112,7 +112,7 @@ async def test_pgvector_upsert_replaces_all_and_sizes_vector(
     conn = _pg_connection()
     connect = AsyncMock(return_value=conn)
     monkeypatch.setattr(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect", connect
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect", connect
     )
     store = PgVectorStore(DSN)
     chunks = [Chunk(text="tunnel body", source="runbooks/tunnel.md")]
@@ -161,7 +161,7 @@ async def test_pgvector_upsert_delete_and_insert_run_in_transaction(
     conn.executemany = AsyncMock(side_effect=executemany)
     connect = AsyncMock(return_value=conn)
     monkeypatch.setattr(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect", connect
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect", connect
     )
     store = PgVectorStore(DSN)
     await store.upsert(
@@ -186,7 +186,7 @@ async def test_pgvector_search_uses_cosine_distance(
     conn.fetch = AsyncMock(return_value=[row])
     connect = AsyncMock(return_value=conn)
     monkeypatch.setattr(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect", connect
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect", connect
     )
     store = PgVectorStore(DSN)
     hits = await store.search(TUNNEL_QUERY, FakeEmbedder(), k=3)
@@ -214,7 +214,7 @@ async def test_pgvector_list_chunks_orders_by_id(
     conn.fetch = AsyncMock(return_value=[earlier, later])
     connect = AsyncMock(return_value=conn)
     monkeypatch.setattr(
-        "heimdall.infrastructure.store.pgvector.asyncpg.connect",
+        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect",
         connect,
     )
     store = PgVectorStore(DSN)

@@ -7,7 +7,7 @@ from typing import Any, Literal
 import yaml
 from dotenv import load_dotenv
 from heimdall.application.protocols import ChatModel
-from heimdall.infrastructure.llms import FakeChatModel, build_giga_chat
+from heimdall.infrastructure.agent.llms import FakeChatModel, build_giga_chat
 from heimdall.infrastructure.settings import Settings
 from langgraph.types import Command
 from tests.support import SilentLogger

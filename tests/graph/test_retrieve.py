@@ -5,10 +5,10 @@ from typing import cast
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.domain.models import Chunk
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph.nodes.retrieve import retrieve
-from heimdall.infrastructure.graph.state import GraphState
-from heimdall.infrastructure.store import InMemoryVectorStore
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.graph.nodes.retrieve import retrieve
+from heimdall.infrastructure.agent.graph.state import GraphState
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langchain_core.embeddings import Embeddings
 from tests.support import RecordingLogger, SilentLogger
 
@@ -63,7 +63,7 @@ class CancelSearch(InMemoryVectorStore):
 
 def _patch(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     monkeypatch.setattr(
-        "heimdall.infrastructure.graph.paths.RUNBOOKS_DIR",
+        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         root,
     )
 

@@ -2,15 +2,15 @@ import json
 from pathlib import Path
 
 import pytest
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.graph.edges import after_investigate
+from heimdall.infrastructure.agent.graph.nodes.answer import answer
+from heimdall.infrastructure.agent.graph.nodes.classify import classify
+from heimdall.infrastructure.agent.graph.nodes.classify.prompts import CLASSIFY_SYSTEM
+from heimdall.infrastructure.agent.graph.state import GraphState
+from heimdall.infrastructure.agent.graph.utils import COVERAGE_NOTE
+from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph.edges import after_investigate
-from heimdall.infrastructure.graph.nodes.answer import answer
-from heimdall.infrastructure.graph.nodes.classify import classify
-from heimdall.infrastructure.graph.nodes.classify.prompts import CLASSIFY_SYSTEM
-from heimdall.infrastructure.graph.nodes.shared import COVERAGE_NOTE
-from heimdall.infrastructure.graph.state import GraphState
-from heimdall.infrastructure.llms import FakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from tests.support import RecordingLogger, SilentLogger
 
@@ -48,7 +48,7 @@ def _kind_turn(kind: str, runbooks: list[str] | None = None) -> AIMessage:
 
 def _patch_runbooks(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     monkeypatch.setattr(
-        "heimdall.infrastructure.graph.paths.RUNBOOKS_DIR",
+        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         root,
     )
 

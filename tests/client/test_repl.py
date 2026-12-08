@@ -10,11 +10,11 @@ import pytest
 import uvicorn
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 from heimdall.domain.models import Observation
+from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import GraphDeps, LangGraphRunner, build_graph
-from heimdall.infrastructure.llms import FakeChatModel
-from heimdall.infrastructure.store import InMemoryVectorStore
 from heimdall.presentation.api import FastAPIDeps, create_app
 from heimdall.presentation.cli.repl import AGENT_UNAVAILABLE, ASK_FAILED, run_repl
 from langchain_core.messages import AIMessage

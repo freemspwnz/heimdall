@@ -2,7 +2,10 @@ from typing import Any
 
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
-from heimdall.infrastructure.embedders import LocalEmbedder, load_sentence_transformer
+from heimdall.infrastructure.agent.embedders import (
+    LocalEmbedder,
+    load_sentence_transformer,
+)
 from tests.support import SilentLogger
 
 

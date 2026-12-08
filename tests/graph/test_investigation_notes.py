@@ -1,10 +1,10 @@
 import pytest
-from heimdall.infrastructure.graph.edges import after_diagnose
-from heimdall.infrastructure.graph.nodes.context import context
-from heimdall.infrastructure.graph.nodes.investigate import investigate
-from heimdall.infrastructure.graph.state import GraphState
-from heimdall.infrastructure.graph.tools import Tools
-from heimdall.infrastructure.llms import FakeChatModel
+from heimdall.infrastructure.agent.graph.edges import after_diagnose
+from heimdall.infrastructure.agent.graph.nodes.context import context
+from heimdall.infrastructure.agent.graph.nodes.investigate import investigate
+from heimdall.infrastructure.agent.graph.state import GraphState
+from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.tools import Tools
 from langchain_core.messages import AIMessage
 from tests.graph.test_graph import FakeDocker, FakeLoki, FakeVictoriaMetrics
 from tests.support import SilentLogger, tool_call

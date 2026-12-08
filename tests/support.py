@@ -2,7 +2,7 @@ import itertools
 import json
 from typing import Self
 
-from heimdall.infrastructure.llms import FakeChatModel
+from heimdall.infrastructure.agent.llms import FakeChatModel
 from langchain_core.messages import AIMessage
 
 _ids = itertools.count()

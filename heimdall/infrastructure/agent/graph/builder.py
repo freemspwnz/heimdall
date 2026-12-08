@@ -1,0 +1,94 @@
+from dataclasses import dataclass
+from typing import Any
+
+from langchain_core.embeddings import Embeddings
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+
+from heimdall.application.protocols import (
+    ChatModel,
+    Docker,
+    Logger,
+    Loki,
+    VectorStore,
+    VictoriaMetrics,
+)
+
+from ..tools import Tools
+from .edges import after_confirm, after_diagnose, after_investigate, after_propose
+from .nodes import (
+    answer,
+    classify,
+    confirm,
+    diagnose,
+    execute,
+    investigate,
+    preflight,
+    propose,
+    retrieve,
+    verify,
+)
+from .state import GraphState
+
+
+@dataclass(frozen=True)
+class GraphDeps:
+    retriever: VectorStore
+    embedder: Embeddings
+    chat: ChatModel
+    docker: Docker
+    loki: Loki
+    vm: VictoriaMetrics
+    logger: Logger
+
+
+def build_graph(
+    *,
+    deps: GraphDeps,
+    checkpointer: BaseCheckpointSaver[Any],
+) -> CompiledStateGraph[GraphState, Any, GraphState, GraphState]:
+    tools = Tools(deps.docker, deps.loki, deps.vm, deps.logger)
+
+    graph: StateGraph[GraphState, Any, GraphState, GraphState] = StateGraph(GraphState)
+
+    graph.add_node("classify", classify(deps.chat, deps.embedder, deps.logger))
+    graph.add_node("retrieve", retrieve(deps.retriever, deps.embedder, deps.logger))
+    graph.add_node("preflight", preflight(tools, deps.logger))
+    graph.add_node("investigate", investigate(deps.chat, tools))
+    graph.add_node("answer", answer(deps.chat))
+    graph.add_node("diagnose", diagnose(deps.chat, deps.embedder))
+    graph.add_node("propose", propose(deps.chat, deps.embedder))
+    graph.add_node("confirm", confirm)
+    graph.add_node("execute", execute(deps.docker))
+    graph.add_node("verify", verify(deps.chat, deps.docker))
+
+    graph.add_edge(START, "classify")
+    graph.add_edge("classify", "retrieve")
+    graph.add_edge("retrieve", "preflight")
+    graph.add_edge("preflight", "investigate")
+    graph.add_conditional_edges(
+        "investigate",
+        after_investigate,
+        {"answer": "answer", "diagnose": "diagnose"},
+    )
+    graph.add_edge("answer", END)
+    graph.add_conditional_edges(
+        "diagnose",
+        after_diagnose,
+        {"investigate": "investigate", "propose": "propose"},
+    )
+    graph.add_conditional_edges(
+        "propose",
+        after_propose,
+        {"confirm": "confirm", "end": END},
+    )
+    graph.add_conditional_edges(
+        "confirm",
+        after_confirm,
+        {"execute": "execute", "end": END},
+    )
+    graph.add_edge("execute", "verify")
+    graph.add_edge("verify", END)
+
+    return graph.compile(checkpointer=checkpointer)

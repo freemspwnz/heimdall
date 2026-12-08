@@ -1,8 +1,8 @@
 import pytest
 from heimdall.domain.chunker import chunk_markdown
 from heimdall.domain.models import Chunk
-from heimdall.infrastructure.embedders import FakeEmbedder, RAGFakeEmbedder
-from heimdall.infrastructure.store import InMemoryVectorStore
+from heimdall.infrastructure.agent.embedders import FakeEmbedder, RAGFakeEmbedder
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 
 POSTGRES_QUERY = "Что с postgres?"
 

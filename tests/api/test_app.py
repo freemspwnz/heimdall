@@ -6,10 +6,10 @@ import httpx
 import pytest
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 from heimdall.domain.models import Observation
-from heimdall.infrastructure.embedders import FakeEmbedder
-from heimdall.infrastructure.graph import GraphDeps, LangGraphRunner, build_graph
-from heimdall.infrastructure.llms import FakeChatModel
-from heimdall.infrastructure.store import InMemoryVectorStore
+from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from heimdall.presentation.api import FastAPIDeps, create_app
 from httpx import ASGITransport
 from langchain_core.messages import AIMessage

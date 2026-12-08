@@ -2,8 +2,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from heimdall.domain.models import Observation
-from heimdall.infrastructure.graph.nodes.preflight import preflight
-from heimdall.infrastructure.graph.tools.registry import (
+from heimdall.infrastructure.agent.graph.nodes.preflight import preflight
+from heimdall.infrastructure.agent.tools.registry import (
     DOCKER_INSPECT,
     DOCKER_LOGS,
     DOCKER_PS,
