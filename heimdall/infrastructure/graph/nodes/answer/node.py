@@ -3,7 +3,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from heimdall.application.protocols import ChatModel
 
 from ...state import GraphState, StateUpdate
-from ..utils import _context, _final_report
+from ..context import context
+from ..utils import _final_report
 from .prompts import ANSWER_SYSTEM
 from .result import AnswerResult
 
@@ -18,7 +19,7 @@ class answer:
         ).ainvoke(
             [
                 SystemMessage(content=ANSWER_SYSTEM),
-                HumanMessage(content=_context(state, "answer")),
+                HumanMessage(content=context(state, "answer")),
             ],
             config={"tags": ["answer"], "metadata": {"node": "answer"}},
         )

@@ -6,7 +6,8 @@ from heimdall.application.protocols import ChatModel, Docker
 
 from ...state import GraphState, StateUpdate
 from ...tools import DOCKER_INSPECT
-from ..utils import _context, _final_report, _text
+from ..context import context
+from ..utils import _final_report, _text
 from .prompts import VERIFY_SYSTEM
 
 
@@ -31,7 +32,7 @@ class verify:
         response = await self._chat.ainvoke(
             [
                 SystemMessage(content=VERIFY_SYSTEM),
-                HumanMessage(content=_context(state, "verify", prompt_obs)),
+                HumanMessage(content=context(state, "verify", prompt_obs)),
             ],
             config={"tags": ["verify"], "metadata": {"node": "verify"}},
         )

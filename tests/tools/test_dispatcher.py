@@ -1,6 +1,6 @@
 import pytest
 from heimdall.domain.models import Observation
-from heimdall.infrastructure.graph.nodes.utils import _facts_block
+from heimdall.infrastructure.graph.nodes.context import _facts_block
 from heimdall.infrastructure.graph.tools.dispatcher import Tools
 from heimdall.infrastructure.graph.tools.registry import (
     DOCKER_INSPECT,

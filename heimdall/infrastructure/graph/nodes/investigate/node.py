@@ -8,7 +8,7 @@ from heimdall.domain.models import Observation
 from ....constants import MAX_TOOL_CALLS_PER_ROUND
 from ...state import GraphState, StateUpdate
 from ...tools import Tools
-from ..utils import _context
+from ..context import context
 from .prompts import INVESTIGATE_SYSTEM
 
 
@@ -22,7 +22,7 @@ class investigate:
         before = len(observations)
         messages = [
             SystemMessage(content=INVESTIGATE_SYSTEM),
-            HumanMessage(content=_context(state, "investigate")),
+            HumanMessage(content=context(state, "investigate")),
         ]
         llm = self._chat.bind_tools(self._tools.as_list(), tool_choice="auto")
         budget = MAX_TOOL_CALLS_PER_ROUND

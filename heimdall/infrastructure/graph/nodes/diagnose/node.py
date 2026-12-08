@@ -5,7 +5,8 @@ from heimdall.application.protocols import ChatModel
 
 from ....constants import DEFAULT_CONFIDENCE
 from ...state import GraphState, StateUpdate
-from ..utils import _append, _context
+from ..context import context
+from ..utils import _append
 from .prompts import build_diagnose_prompt
 from .result import DiagnoseResult
 
@@ -16,7 +17,7 @@ class diagnose:
         self._prompt = build_diagnose_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        user = _context(state, "diagnose")
+        user = context(state, "diagnose")
         prompt = await self._prompt.ainvoke({"input": state["question"]})
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)
