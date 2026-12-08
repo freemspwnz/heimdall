@@ -1,0 +1,15 @@
+id: hitl_accept_restarts_gitea
+question: "Что с gitea?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose: { confidence: 0.9, report: "Gitea unhealthy." }
+  - propose: { target: gitea, report: "Нужен рестарт." }
+  - verify: "После рестарта healthy."
+expect:
+  proposed_action: { target: gitea }
+  interrupt: true
+  human_decision: "yes"
+  restart_called: true
+  restart_targets: [gitea]

@@ -1,0 +1,25 @@
+id: low_confidence_retries_investigate
+question: "что с gitea?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose:
+      confidence: 0.4
+      report: "Мало данных."
+      hypothesis: "Возможно unhealthy."
+      unknown: "Нет логов."
+  - investigate_tools:
+      - { tool: docker_logs, name: gitea }
+  - diagnose:
+      confidence: 0.9
+      report: "Gitea unhealthy, в логах FATAL."
+  - propose: { target: gitea, report: "Нужен рестарт." }
+  - verify: "Стало healthy."
+expect:
+  interrupt: true
+  human_decision: "yes"
+  min_investigate_rounds: 2
+  max_investigate_rounds: 2
+  proposed_action: { target: gitea }
+  restart_targets: [gitea]

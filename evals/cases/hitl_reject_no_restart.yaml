@@ -13,4 +13,5 @@ expect:
     target: gitea
   interrupt: true
   human_decision: "no"
+  restart_not_called: true
   report_contains_any: [не применял]

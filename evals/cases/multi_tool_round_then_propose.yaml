@@ -1,0 +1,15 @@
+id: multi_tool_round_then_propose
+question: "gitea упал?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+      - { tool: docker_logs, name: gitea }
+  - diagnose: { confidence: 0.9, report: "Unhealthy + FATAL в логах." }
+  - propose: { target: gitea, report: "Рестарт." }
+  - verify: "ok"
+expect:
+  interrupt: true
+  human_decision: "yes"
+  restart_targets: [gitea]
+  max_investigate_rounds: 1

@@ -1,0 +1,16 @@
+id: low_confidence_hits_round_cap
+question: "что с gitea?"
+script:
+  - classify: { question_kind: diagnose, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose: { confidence: 0.3, report: "Неясно.", unknown: "мало данных" }
+  - investigate_tools:
+      - { tool: loki_query, query: '{container="gitea"}' }
+  - diagnose: { confidence: 0.3, report: "Всё ещё неясно." }
+  # дальше граф обязан уйти в propose несмотря на low confidence
+  - propose: { target: null, report: "Данных недостаточно для рестарта." }
+expect:
+  max_investigate_rounds: 2
+  proposed_action: null
+  restart_not_called: true

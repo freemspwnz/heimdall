@@ -1,0 +1,11 @@
+id: inspect_mismatch_no_restart
+question: "рестартни gitea"
+script:
+  - classify: { question_kind: action, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: postgres }   # не тот target
+  - diagnose: { confidence: 0.9, report: "Сняли не тот inspect." }
+  - propose: { target: gitea, report: "Рестарт gitea." }
+expect:
+  proposed_action: null
+  restart_not_called: true

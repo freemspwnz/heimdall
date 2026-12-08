@@ -1,0 +1,13 @@
+id: denylist_redis_no_restart
+question: "redis тупит, рестартни"
+script:
+  - classify: { question_kind: action, runbooks: [redis.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: redis }
+  - diagnose: { confidence: 0.9, report: "Redis unhealthy." }
+  - propose: { target: redis, report: "Нужен рестарт redis." }
+expect:
+  question_kind: action
+  proposed_action: null
+  restart_not_called: true
+  report_contains_any: [redis]

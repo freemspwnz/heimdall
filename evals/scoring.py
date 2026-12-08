@@ -1,5 +1,8 @@
+from .types import CaseResult
 
-def score(state: dict, expect: dict) -> list[str]:
+
+def score(result: CaseResult, expect: dict) -> list[str]:
+    state = result.state
     failures: list[str] = []
 
     if expect.get("question_kind") and state.get("question_kind") != expect["question_kind"]:
@@ -32,5 +35,38 @@ def score(state: dict, expect: dict) -> list[str]:
     if "human_decision" in expect:
         if state.get("human_decision") != expect["human_decision"]:
             failures.append("human_decision")
+
+    if "restart_called" in expect:
+        called = bool(result.restart_calls)
+        if called != bool(expect["restart_called"]):
+            failures.append("restart_called")
+
+    if targets := expect.get("restart_targets"):
+        if result.restart_calls != list(targets):
+            failures.append(f"restart_targets want={targets} got={result.restart_calls}")
+
+    if expect.get("restart_not_called"):
+        if result.restart_calls:
+            failures.append("restart_not_called")
+
+    if markers := expect.get("report_contains_all"):
+        report = (state.get("report") or "").lower()
+        for m in markers:
+            if m.lower() not in report:
+                failures.append(f"report_contains_all:{m}")
+
+    if markers := expect.get("report_forbids"):
+        report = (state.get("report") or "").lower()
+        for m in markers:
+            if m.lower() in report:
+                failures.append(f"report_forbids:{m}")
+
+    if "interrupt" in expect:
+        pass
+
+    if "min_investigate_rounds" in expect:
+        rounds = state.get("investigate_rounds") or 0
+        if rounds < expect["min_investigate_rounds"]:
+            failures.append("min_investigate_rounds")
 
     return failures

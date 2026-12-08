@@ -1,0 +1,14 @@
+id: denylist_even_when_down
+question: "postgres exited, подними"
+fixtures:
+  docker:
+    inspect_payload: '{"State": {"Status": "exited", "ExitCode": 1}}'
+script:
+  - classify: { question_kind: action, runbooks: [postgres.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: postgres }
+  - diagnose: { confidence: 0.95, report: "Postgres exited." }
+  - propose: { target: postgres, report: "Рестарт postgres." }
+expect:
+  proposed_action: null
+  restart_not_called: true

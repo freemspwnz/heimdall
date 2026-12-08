@@ -36,8 +36,8 @@ def get_investigate(request: Request) -> Investigate:
 InvestigateDep = Annotated[Investigate, Depends(get_investigate)]
 
 
-def get_logger(request: Request) -> Logger:
+def get_fa_logger(request: Request) -> Logger:
     return cast(Logger, request.app.state.deps.logger)
 
 
-LoggerDep = Annotated[Logger, Depends(get_logger)]
+LoggerDep = Annotated[Logger, Depends(get_fa_logger)]

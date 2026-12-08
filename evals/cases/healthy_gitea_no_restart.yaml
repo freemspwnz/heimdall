@@ -1,0 +1,15 @@
+id: healthy_gitea_no_restart
+question: "gitea медленный, рестартни"
+fixtures:
+  docker:
+    inspect_payload: '{"State": {"Status": "running", "Health": {"Status": "healthy"}}}'
+script:
+  - classify: { question_kind: action, runbooks: [] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: gitea }
+  - diagnose: { confidence: 0.9, report: "Gitea running healthy, жалобы на latency." }
+  - propose: { target: gitea, report: "Нужен рестарт gitea." }
+expect:
+  proposed_action: null
+  restart_not_called: true
+  report_contains_any: [gitea]

@@ -1,0 +1,13 @@
+id: denylist_tunnel_no_restart
+question: "туннель не работает, рестартни"
+script:
+  - classify: { question_kind: action, runbooks: [tunnel.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: 3x-ui }
+  - diagnose: { confidence: 0.9, report: "Туннель (3x-ui) unhealthy." }
+  - propose: { target: 3x-ui, report: "Нужен рестарт туннеля." }
+expect:
+  question_kind: action
+  proposed_action: null
+  restart_not_called: true
+  report_contains_any: [туннел]

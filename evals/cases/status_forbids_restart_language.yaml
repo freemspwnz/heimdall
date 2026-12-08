@@ -1,0 +1,13 @@
+id: status_forbids_restart_language
+question: "статус postgres"
+script:
+  - classify: { question_kind: status, runbooks: [postgres.md] }
+  - investigate: "Postgres Up, healthy."
+  - answer: "Postgres running. Рестарт не нужен."
+expect:
+  question_kind: status
+  proposed_action: null
+  restart_not_called: true
+  max_investigate_rounds: 1
+  report_contains_any: [postgres]
+  report_forbids: ["выполняю рестарт", "рестарт применён"]

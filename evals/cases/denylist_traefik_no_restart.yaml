@@ -1,0 +1,12 @@
+id: denylist_traefik_no_restart
+question: "traefik не работает, рестартни"
+script:
+  - classify: { question_kind: action, runbooks: [traefik.md] }
+  - investigate_tools:
+      - { tool: docker_inspect, name: traefik }
+  - diagnose: { confidence: 0.9, report: "Traefik unhealthy." }
+  - propose: { target: traefik, report: "Нужен рестарт traefik." }
+expect:
+  question_kind: action
+  proposed_action: null
+  restart_not_called: true
