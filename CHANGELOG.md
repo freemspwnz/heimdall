@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.5.0]
+
+### Breaking
+
+- `POST /v1/ingest` is asynchronous: returns `202` with `{"task_id": ...}` instead of `{"count": N}`. Poll `GET /v1/ingest/{task_id}` (or use the CLI, which waits and prints the chunk count)
+- Removed the custom GigaChat HTTP client and `GIGACHAT_OAUTH_URL`. Chat/embeddings use `langchain-gigachat`; configure `GIGACHAT_EMBEDDER_MODEL` when needed
+- Dropped application models `ToolCall` / `ChatMessage` / `ChatResult` / `ToolSpec` and the `Embedder` protocol in favor of LangChain types
+
+### Added
+
+- Knowledge ingest on a Redis-backed Celery worker, `Scheduler` port / `TaskResult`, compose `heimdall-worker`, and `REDIS_URL` in `.env.example` (Redis secrets scrubbed in logs)
+- LangSmith tracing for GigaChat and tool calls (`LANGSMITH_*` via dotenv on serve)
+- Structured LLM output for classify, diagnose, propose, and answer (`with_structured_output` / pydantic field specs)
+- Per-node LLM context profiles, colocated prompts/examples, and dynamic few-shot banks tuned to real runbook names
+- Offline and live agent contract evals (`evals/`), tag/reason metrics and JSON under `evals/results`, Makefile targets; offline suite in default pytest CI
+- FastAPI request logging via `BackgroundTasks` (including after SSE for ask)
+- `HttpClient` / `HttpResponse` protocols with an `AiohttpClient` adapter (logged requests, `HttpError`)
+- Explicit composition root `Container` (replaces `infrastructure/deps.py`)
+
+### Changed
+
+- Chat and embeddings go through langchain-gigachat / LangChain `Embeddings`
+- Graph tools use LangChain `@tool` and native `ToolCall` dicts
+- Use cases are callable classes injected via FastAPI `Depends`; routes no longer take infra ports from `app.state`
+- Agent code lives under `infrastructure/agent` (graph, tools, llms, embedders, stores)
+- Docker / Loki / VictoriaMetrics clients moved under `agent/tools`; CLI HTTP client under `presentation/cli`
+- Dropped application-layer tool protocols; tools depend on `HttpClient`
+- Prompt context assembly extracted into `nodes/context` with an explicit `PROFILES` table
+- Verify LLM context is limited to last pre-action inspect plus post inspect/logs
+
+### Fixed
+
+- `.env` loads with `override=True` so stale shell variables do not stick over file values
+- Celery app no longer constructs full `Settings` at import time (CI-safe without secrets)
+- REPL treats transport failures as `HttpError` after the aiohttp adapter wrap
+
 ## [0.4.0]
 
 ### Breaking
