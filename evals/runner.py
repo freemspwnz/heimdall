@@ -1,16 +1,16 @@
 from pathlib import Path
+
 import yaml
+from heimdall.infrastructure.llms import FakeChatModel
 from langgraph.types import Command
 
-from heimdall.infrastructure.llms import FakeChatModel
-
-from .fakes import make_graph, FakeDocker, FakeLoki, FakeVictoriaMetrics
+from .fakes import FakeDocker, FakeLoki, FakeVictoriaMetrics, make_graph
 from .scoring import score
 from .script import script_to_turns
 from .types import CaseResult
 
-
 CASES = Path(__file__).parent / "cases"
+
 
 class EvalsRunner:
     def __init__(self) -> None:
@@ -39,7 +39,7 @@ class EvalsRunner:
         docker = FakeDocker(**(fx.get("docker") or {}))
         loki = FakeLoki(**(fx.get("loki") or {}))
         vm = FakeVictoriaMetrics(**(fx.get("vm") or {}))
-        
+
         chat = FakeChatModel(responses=script_to_turns(case["script"]))
         graph = await make_graph(chat, docker=docker, loki=loki, vm=vm)
         cfg = {"configurable": {"thread_id": case["id"]}}
@@ -51,7 +51,7 @@ class EvalsRunner:
             assert state.get("__interrupt__"), (case["id"], "no interrupt")
             decision = "yes" if expect.get("human_decision", "yes") == "yes" else "no"
             state = await graph.ainvoke(Command(resume=decision), cfg)
-        
+
         return CaseResult(
             state=dict(state),
             restart_calls=list(docker.restart_calls),

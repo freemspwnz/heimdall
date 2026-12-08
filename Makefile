@@ -3,14 +3,14 @@ IMAGE_NAME := heimdall
 IMAGE_TARGET ?= embeddings
 IMAGE := $(IMAGE_NAME):$(IMAGE_TARGET)
 
-PATHS := heimdall/ tests/
+PATHS := heimdall/ tests/ evals/
 COV := --cov=heimdall
-TESTS := tests/
+EVALS := evals/test_evals.py
 
 .DEFAULT_GOAL := help
 
 .PHONY: help sync lint format format-check type test test-cov check clean \
-	build build-slim
+	build build-slim evals-offline
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -32,10 +32,10 @@ type: ## Run mypy
 	$(UV) mypy heimdall
 
 test: ## Run pytest
-	$(UV) pytest $(TESTS)
+	$(UV) pytest
 
 test-cov: ## Pytest with coverage + junit.xml (CI defaults)
-	$(UV) pytest $(TESTS) $(COV) --cov-report=term-missing \
+	$(UV) pytest $(COV) --cov-report=term-missing \
 		--cov-report=xml:coverage.xml --junitxml=junit.xml
 
 check: lint format-check type test ## Full quality gate (matches CI minus actionlint)
@@ -50,3 +50,6 @@ build: ## Build Docker image (default target: embeddings)
 
 build-slim: ## Build slim Docker image (no local embedder)
 	HEIMDALL_IMAGE_TARGET=slim docker compose build
+
+evals-offline: ## Run offline agent contract evals
+	$(UV) pytest $(EVALS) -q

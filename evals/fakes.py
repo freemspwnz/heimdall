@@ -1,10 +1,10 @@
 from typing import Any
 
 from heimdall.domain.models import Chunk, Observation
+from heimdall.infrastructure.embedders import FakeEmbedder
+from heimdall.infrastructure.graph import GraphDeps, build_graph
 from heimdall.infrastructure.llms import FakeChatModel
 from heimdall.infrastructure.store import InMemoryVectorStore
-from heimdall.infrastructure.graph import GraphDeps, build_graph
-from heimdall.infrastructure.embedders import FakeEmbedder
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import SilentLogger
 
@@ -108,4 +108,3 @@ async def make_graph(
         ),
         checkpointer=MemorySaver(),
     )
-

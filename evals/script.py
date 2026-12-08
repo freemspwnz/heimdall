@@ -2,7 +2,8 @@ import json
 from typing import Any
 
 from langchain_core.messages import AIMessage
-from tests.support import tool_call, text_turn
+from tests.support import text_turn, tool_call
+
 
 def _json_turn(payload: dict[str, Any]) -> AIMessage:
     return text_turn(json.dumps(payload, ensure_ascii=False))
@@ -35,9 +36,9 @@ def script_to_turns(script: list[dict[str, Any]]) -> list[AIMessage]:
 
         if kind == "investigate_tools":
             calls = [
-                tool_call(str(item["tool"]), **{
-                    k: v for k, v in item.items() if k != "tool"
-                })
+                tool_call(
+                    str(item["tool"]), **{k: v for k, v in item.items() if k != "tool"}
+                )
                 for item in (payload or [])
             ]
             turns.append(AIMessage(content="", tool_calls=calls))

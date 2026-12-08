@@ -5,7 +5,10 @@ def score(result: CaseResult, expect: dict) -> list[str]:
     state = result.state
     failures: list[str] = []
 
-    if expect.get("question_kind") and state.get("question_kind") != expect["question_kind"]:
+    if (
+        expect.get("question_kind")
+        and state.get("question_kind") != expect["question_kind"]
+    ):
         failures.append("question_kind")
 
     if "proposed_action" in expect:
@@ -43,7 +46,9 @@ def score(result: CaseResult, expect: dict) -> list[str]:
 
     if targets := expect.get("restart_targets"):
         if result.restart_calls != list(targets):
-            failures.append(f"restart_targets want={targets} got={result.restart_calls}")
+            failures.append(
+                f"restart_targets want={targets} got={result.restart_calls}"
+            )
 
     if expect.get("restart_not_called"):
         if result.restart_calls:
