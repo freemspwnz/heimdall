@@ -2,21 +2,17 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Self
+from typing import Self
 
 import aiohttp
 from langchain_core.embeddings import Embeddings
-from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from heimdall.application.protocols import (
-    ChatModel,
-    Docker,
     Graph,
     Logger,
-    Loki,
+    Scheduler,
     VectorStore,
-    VictoriaMetrics,
 )
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
@@ -29,6 +25,7 @@ from .agent.embedders import (
 from .agent.llms import build_giga_chat
 from .agent.stores import PgVectorStore
 from .aiohttp import DockerClient, LokiClient, VictoriaMetricsClient
+from .celery import CeleryScheduler
 from .logger import get_logger
 from .settings import Settings
 
@@ -81,26 +78,6 @@ class Container:
         return get_logger(self._settings)
 
     @cached_property
-    def chat(self) -> ChatModel:
-        return build_giga_chat(self._settings, self.logger)
-
-    @cached_property
-    def docker(self) -> Docker:
-        return DockerClient(self._settings.docker_host, self._docker_http)
-
-    @cached_property
-    def loki(self) -> Loki:
-        return LokiClient(self._settings.loki_url, self._http)
-
-    @cached_property
-    def vm(self) -> VictoriaMetrics:
-        return VictoriaMetricsClient(self._settings.victoriametrics_url, self._http)
-
-    @property
-    def checkpointer(self) -> BaseCheckpointSaver[Any]:
-        return self._checkpointer
-
-    @cached_property
     def knowledge_dir(self) -> Path:
         return Path(self._settings.knowledge_dir)
 
@@ -109,13 +86,13 @@ class Container:
         deps = GraphDeps(
             retriever=self.store,
             embedder=self.embedder,
-            chat=self.chat,
-            docker=self.docker,
-            loki=self.loki,
-            vm=self.vm,
+            chat=build_giga_chat(self._settings, self.logger),
+            docker=DockerClient(self._settings.docker_host, self._docker_http),
+            loki=LokiClient(self._settings.loki_url, self._http),
+            vm=VictoriaMetricsClient(self._settings.victoriametrics_url, self._http),
             logger=self.logger,
         )
-        raw = build_graph(deps=deps, checkpointer=self.checkpointer)
+        raw = build_graph(deps=deps, checkpointer=self._checkpointer)
         return LangGraphRunner(raw)
 
     @cached_property
@@ -129,3 +106,7 @@ class Container:
     @cached_property
     def investigate_uc(self) -> Investigate:
         return Investigate(self.graph)
+
+    @cached_property
+    def scheduler(self) -> Scheduler:
+        return CeleryScheduler()

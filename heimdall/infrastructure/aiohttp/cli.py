@@ -60,7 +60,7 @@ class AgentClient:
         ) as resp:
             resp.raise_for_status()
 
-    async def ingest(self) -> int:
+    async def ingest(self) -> str:
         url = urljoin(self._base_url, "v1/ingest")
         async with self._http.post(
             url,
@@ -70,7 +70,10 @@ class AgentClient:
             if resp.status >= 400:
                 raise IngestError(await self._response_detail(resp))
             payload = await resp.json()
-            return int(payload["count"])
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id:
+                raise IngestError("ingest response missing task_id")
+            return task_id
 
     async def _iter_sse(self, content: aiohttp.StreamReader) -> AsyncIterator[RunEvent]:
         buffer = ""

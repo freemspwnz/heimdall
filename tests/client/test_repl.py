@@ -3,12 +3,11 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
 import uvicorn
-from heimdall.application.use_cases import Decide, Ingest, Investigate
+from heimdall.application.use_cases import Decide, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
@@ -16,7 +15,12 @@ from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from heimdall.infrastructure.aiohttp import AgentClient, make_client_session
 from heimdall.presentation.api import FastAPIDeps, create_app
-from heimdall.presentation.cli.repl import AGENT_UNAVAILABLE, ASK_FAILED, run_repl
+from heimdall.presentation.cli.repl import (
+    AGENT_UNAVAILABLE,
+    ASK_FAILED,
+    INGEST_QUEUED,
+    run_repl,
+)
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import (
@@ -28,6 +32,14 @@ from tests.support import (
 )
 
 POSTGRES_QUESTION = "Что с postgres?"
+
+
+class FakeScheduler:
+    def __init__(self, task_id: str = "test-task-id") -> None:
+        self.task_id = task_id
+
+    def enqueue_ingest(self) -> str:
+        return self.task_id
 
 
 class FakeDocker:
@@ -80,19 +92,13 @@ def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
 def _app(
     graph: LangGraphRunner,
     *,
-    knowledge_dir: Path | None = None,
+    scheduler: FakeScheduler | None = None,
 ) -> Any:
-    store = InMemoryVectorStore()
-    embedder = FakeEmbedder()
     return create_app(
         deps=FastAPIDeps(
-            ingest=Ingest(
-                knowledge_dir or Path("docs/knowledge"),
-                store,
-                embedder,
-            ),
             decide=Decide(graph),
             investigate=Investigate(graph),
+            scheduler=scheduler or FakeScheduler(),
             logger=SilentLogger(),
         )
     )
@@ -372,16 +378,12 @@ async def test_repl_connector_error_after_start_continues(
 
 
 @pytest.mark.asyncio
-async def test_repl_ingest_prints_chunk_count(
+async def test_repl_ingest_prints_queued_task_id(
     serve_app: Callable[[Any], AsyncIterator[str]],
-    tmp_path: Path,
 ) -> None:
-    knowledge = tmp_path / "knowledge"
-    knowledge.mkdir()
-    (knowledge / "inventory.md").write_text("# lab\n\npostgres\n", encoding="utf-8")
     app = _app(
         LangGraphRunner(graph_without_proposal()),
-        knowledge_dir=knowledge,
+        scheduler=FakeScheduler(task_id="queued-42"),
     )
     answers: Iterator[str] = iter(["ingest", "exit"])
     outputs: list[str] = []
@@ -394,31 +396,5 @@ async def test_repl_ingest_prints_chunk_count(
                 output_fn=outputs.append,
             )
         assert code == 0
-        assert "Проиндексировано фрагментов: 1" in outputs
-        return
-
-
-@pytest.mark.asyncio
-async def test_repl_ingest_reports_missing_directory(
-    serve_app: Callable[[Any], AsyncIterator[str]],
-    tmp_path: Path,
-) -> None:
-    app = _app(
-        LangGraphRunner(graph_without_proposal()),
-        knowledge_dir=tmp_path / "missing",
-    )
-    answers: Iterator[str] = iter(["ingest", "exit"])
-    outputs: list[str] = []
-
-    async for base_url in serve_app(app):
-        async with make_client_session() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        joined = "\n".join(outputs)
-        assert "не удалось загрузить данные: knowledge directory not found" in joined
-        assert "ClientResponseError" not in joined
+        assert f"{INGEST_QUEUED}: queued-42" in outputs
         return

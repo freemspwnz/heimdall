@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     knowledge_dir: Path = Path("docs/knowledge")
     embedder: Literal["local", "gigachat"] = "local"
     local_embedder_model: str = "intfloat/multilingual-e5-base"
+    redis_url: str = "redis://redis:6379/0"
     heimdall_listen: str = "0.0.0.0:8080"
     heimdall_url: str = "http://127.0.0.1:8080"
     log_level: str = "INFO"

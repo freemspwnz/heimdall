@@ -19,9 +19,9 @@ async def serve() -> int:
     settings = Settings()
     async with Container.open(settings) as c:
         app_deps = FastAPIDeps(
-            ingest=c.ingest_uc,
             decide=c.decide_uc,
             investigate=c.investigate_uc,
+            scheduler=c.scheduler,
             logger=c.logger,
         )
         app = create_app(deps=app_deps)

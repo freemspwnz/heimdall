@@ -1,10 +1,9 @@
 import asyncio
-from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from heimdall.application.use_cases import Decide, Ingest, Investigate
+from heimdall.application.use_cases import Decide, Investigate
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
@@ -21,6 +20,17 @@ from tests.support import (
     postgres_chat,
     propose_turn,
 )
+
+
+class FakeScheduler:
+    def __init__(self, task_id: str = "test-task-id") -> None:
+        self.task_id = task_id
+        self.calls = 0
+
+    def enqueue_ingest(self) -> str:
+        self.calls += 1
+        return self.task_id
+
 
 POSTGRES_QUESTION = "Что с postgres?"
 
@@ -75,19 +85,13 @@ def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
 def _app(
     graph: LangGraphRunner,
     *,
-    knowledge_dir: Path | None = None,
+    scheduler: FakeScheduler | None = None,
 ) -> Any:
-    store = InMemoryVectorStore()
-    embedder = FakeEmbedder()
     return create_app(
         deps=FastAPIDeps(
-            ingest=Ingest(
-                knowledge_dir or Path("docs/knowledge"),
-                store,
-                embedder,
-            ),
             decide=Decide(graph),
             investigate=Investigate(graph),
+            scheduler=scheduler or FakeScheduler(),
             logger=SilentLogger(),
         )
     )
@@ -219,13 +223,12 @@ async def test_ask_disconnect_cancels_hitl() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ingest_missing_directory_returns_400(tmp_path: Path) -> None:
-    app = _app(
-        LangGraphRunner(graph_without_proposal()),
-        knowledge_dir=tmp_path / "missing",
-    )
+async def test_ingest_queues_job() -> None:
+    scheduler = FakeScheduler(task_id="queued-1")
+    app = _app(LangGraphRunner(graph_without_proposal()), scheduler=scheduler)
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post("/v1/ingest")
-    assert response.status_code == 400
-    assert "knowledge directory not found" in response.json()["detail"]
+    assert response.status_code == 202
+    assert response.json() == {"task_id": "queued-1"}
+    assert scheduler.calls == 1

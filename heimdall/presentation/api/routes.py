@@ -5,10 +5,9 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
-from heimdall.application.exceptions import KnowledgeUnavailable
 from heimdall.application.models import RunEvent
 
-from .deps import DecideDep, IngestDep, InvestigateDep, LoggerDep
+from .deps import DecideDep, InvestigateDep, LoggerDep, SchedulerDep
 from .models import AskBody, ResumeBody
 
 router = APIRouter()
@@ -35,19 +34,15 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.post("/v1/ingest")
+@router.post("/v1/ingest", status_code=202)
 async def ingest_knowledge(
-    ingest: IngestDep,
+    scheduler: SchedulerDep,
     logger: LoggerDep,
     bg_tasks: BackgroundTasks,
-) -> dict[str, int]:
-    try:
-        count = await ingest()
-        bg_tasks.add_task(logger.info, "ingest done count={}", count)
-    except KnowledgeUnavailable as exc:
-        logger.error("ingest failed", exc_info=True)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"count": count}
+) -> dict[str, str]:
+    task_id = scheduler.enqueue_ingest()
+    bg_tasks.add_task(logger.info, "ingest queued task_id={}", task_id)
+    return {"task_id": task_id}
 
 
 @router.post("/v1/ask")

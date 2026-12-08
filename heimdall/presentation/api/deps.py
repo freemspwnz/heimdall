@@ -3,23 +3,16 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request
 
-from heimdall.application.protocols import Logger
-from heimdall.application.use_cases import Decide, Ingest, Investigate
+from heimdall.application.protocols import Logger, Scheduler
+from heimdall.application.use_cases import Decide, Investigate
 
 
 @dataclass
 class FastAPIDeps:
-    ingest: Ingest
     decide: Decide
     investigate: Investigate
+    scheduler: Scheduler
     logger: Logger
-
-
-def get_ingest(request: Request) -> Ingest:
-    return cast(Ingest, request.app.state.deps.ingest)
-
-
-IngestDep = Annotated[Ingest, Depends(get_ingest)]
 
 
 def get_decide(request: Request) -> Decide:
@@ -34,6 +27,13 @@ def get_investigate(request: Request) -> Investigate:
 
 
 InvestigateDep = Annotated[Investigate, Depends(get_investigate)]
+
+
+def get_scheduler(request: Request) -> Scheduler:
+    return cast(Scheduler, request.app.state.deps.scheduler)
+
+
+SchedulerDep = Annotated[Scheduler, Depends(get_scheduler)]
 
 
 def get_fa_logger(request: Request) -> Logger:
