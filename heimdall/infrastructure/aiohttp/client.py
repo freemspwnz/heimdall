@@ -70,7 +70,7 @@ class AiohttpClient:
                 timeout=request_timeout,  # type: ignore[arg-type]
             ) as resp:
                 wrapped = AiohttpResponse(resp)
-                level = "warning" if resp.status >= 400 else "debug"
+                level = "WARNING" if resp.status >= 400 else "DEBUG"
                 self._logger.log(level, "{} {} -> {}", method, url, resp.status)
                 yield wrapped
         except aiohttp.ClientError as exc:

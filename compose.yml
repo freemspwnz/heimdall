@@ -50,7 +50,17 @@ services:
       - ./docs/knowledge:/app/docs/knowledge:ro
       - ./data/hf:/data/hf
     networks: [monitoring]
-    command: celery -A heimdall.infrastructure.celery.app worker -l INFO -Q celery -c 1
+    entrypoint: ["celery"]
+    command:
+      - -A
+      - heimdall.infrastructure.celery.app
+      - worker
+      - -l
+      - INFO
+      - -Q
+      - celery
+      - -c
+      - "1"
 
 # redis:
 #   image: redis:7.4-alpine
