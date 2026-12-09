@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1]
+
+### Fixed
+
+- Compose `heimdall-worker` overrides the image `ENTRYPOINT` so Celery starts instead of `serve`
+- HTTP client logs use uppercase Loguru level names (`WARNING` / `DEBUG`)
+
 ## [0.5.0]
 
 ### Breaking
