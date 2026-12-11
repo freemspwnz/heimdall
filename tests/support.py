@@ -2,7 +2,10 @@ import itertools
 import json
 from typing import Self
 
+from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.stores import LCInMemoryVectorStore
+from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
 
 _ids = itertools.count()
@@ -93,6 +96,10 @@ def propose_turn(target: str | None, *, report: str = "Нужен рестарт
     return text_turn(
         json.dumps({"action": action, "report": report}, ensure_ascii=False)
     )
+
+
+def memory_store(embedder: Embeddings | None = None) -> LCInMemoryVectorStore:
+    return LCInMemoryVectorStore(embedder or FakeEmbedder(), SilentLogger())
 
 
 class SilentLogger:

@@ -2,7 +2,8 @@ import pytest
 from heimdall.domain.chunker import chunk_markdown
 from heimdall.domain.models import Chunk
 from heimdall.infrastructure.agent.embedders import FakeEmbedder, RAGFakeEmbedder
-from heimdall.infrastructure.agent.stores import InMemoryVectorStore
+from langchain_core.documents import Document
+from tests.support import memory_store
 
 POSTGRES_QUERY = "Что с postgres?"
 
@@ -36,78 +37,87 @@ Jellyfin streams movies. Do not mention databases here.
 """
 
 
+def _docs(chunks: list[Chunk]) -> list[Document]:
+    return [
+        Document(page_content=chunk.text, metadata={"source": chunk.source})
+        for chunk in chunks
+    ]
+
+
 @pytest.mark.asyncio
 async def test_empty_store_search_returns_empty_list() -> None:
-    store = InMemoryVectorStore()
-    hits = await store.search(POSTGRES_QUERY, FakeEmbedder())
+    store = memory_store()
+    hits = await store.asimilarity_search(POSTGRES_QUERY)
     assert hits == []
 
 
 @pytest.mark.asyncio
-async def test_inmemory_upsert_replaces_previous_chunks() -> None:
-    store = InMemoryVectorStore()
-    embedder = FakeEmbedder()
+async def test_inmemory_areplace_all_replaces_previous_chunks() -> None:
+    store = memory_store()
     first = chunk_markdown(inventory, "inventory.md")
     second = chunk_markdown(pg_runbook, "postgres.md")
-    await store.upsert(first, embedder)
-    await store.upsert(second, embedder)
-    hits = await store.search(POSTGRES_QUERY, embedder, k=10)
+    await store.areplace_all(_docs(first))
+    await store.areplace_all(_docs(second))
+    hits = await store.asimilarity_search(POSTGRES_QUERY, k=10)
     assert hits
-    assert all(h.source == "postgres.md" for h in hits)
+    assert all(h.metadata.get("source") == "postgres.md" for h in hits)
 
 
 @pytest.mark.asyncio
-async def test_inmemory_empty_upsert_clears_store() -> None:
-    store = InMemoryVectorStore()
-    embedder = FakeEmbedder()
-    await store.upsert(chunk_markdown(inventory, "inventory.md"), embedder)
-    await store.upsert([], embedder)
-    assert await store.search(POSTGRES_QUERY, embedder) == []
+async def test_inmemory_empty_areplace_all_clears_store() -> None:
+    store = memory_store()
+    await store.areplace_all(_docs(chunk_markdown(inventory, "inventory.md")))
+    await store.areplace_all([])
+    assert await store.asimilarity_search(POSTGRES_QUERY) == []
 
 
 @pytest.mark.asyncio
 async def test_postgres_question_retrieves_postgres_not_jellyfin() -> None:
-    store = InMemoryVectorStore()
-    embedder = RAGFakeEmbedder()
-    await store.upsert(
-        chunk_markdown(inventory, "inventory.md")
-        + chunk_markdown(pg_runbook, "postgres.md")
-        + chunk_markdown(jelly, "jellyfin.md"),
-        embedder,
+    store = memory_store(RAGFakeEmbedder())
+    await store.areplace_all(
+        _docs(
+            chunk_markdown(inventory, "inventory.md")
+            + chunk_markdown(pg_runbook, "postgres.md")
+            + chunk_markdown(jelly, "jellyfin.md")
+        )
     )
-    hits = await store.search(POSTGRES_QUERY, embedder, k=5)
-    blob = " ".join(h.text.lower() + h.source for h in hits)
+    hits = await store.asimilarity_search(POSTGRES_QUERY, k=5)
+    blob = " ".join(
+        h.page_content.lower() + str(h.metadata.get("source", "")) for h in hits
+    )
     assert "postgres" in blob
-    first_source = hits[0].source
+    first_source = hits[0].metadata.get("source")
     assert "jellyfin" not in blob.split("postgres")[0] or first_source != "jellyfin.md"
-    assert any("postgres" in h.source or "postgres" in h.text.lower() for h in hits)
-    assert hits[0].source in {"postgres.md", "inventory.md"}
-    assert hits[0].source != "jellyfin.md"
-
-
-@pytest.mark.asyncio
-async def test_inmemory_list_chunks_preserves_upsert_order() -> None:
-    store = InMemoryVectorStore()
-    chunks = [
-        Chunk(text="one", source="runbooks/a.md"),
-        Chunk(text="two", source="runbooks/b.md"),
-    ]
-    await store.upsert(chunks, FakeEmbedder())
-    assert await store.list_chunks() == chunks
-
-
-@pytest.mark.asyncio
-async def test_inmemory_list_chunks_empty_store_returns_empty_list() -> None:
-    store = InMemoryVectorStore()
-    assert await store.list_chunks() == []
-
-
-@pytest.mark.asyncio
-async def test_inmemory_list_chunks_clears_with_empty_upsert() -> None:
-    store = InMemoryVectorStore()
-    await store.upsert(
-        [Chunk(text="one", source="runbooks/a.md")],
-        FakeEmbedder(),
+    assert any(
+        "postgres" in str(h.metadata.get("source", ""))
+        or "postgres" in h.page_content.lower()
+        for h in hits
     )
-    await store.upsert([], FakeEmbedder())
-    assert await store.list_chunks() == []
+    assert first_source in {"postgres.md", "inventory.md"}
+    assert first_source != "jellyfin.md"
+
+
+@pytest.mark.asyncio
+async def test_inmemory_areplace_all_preserves_document_order() -> None:
+    store = memory_store(FakeEmbedder())
+    docs = [
+        Document(page_content="one", metadata={"source": "runbooks/a.md"}),
+        Document(page_content="two", metadata={"source": "runbooks/b.md"}),
+    ]
+    ids = await store.areplace_all(docs)
+    got = store.get_by_ids(ids)
+    assert [d.page_content for d in got] == ["one", "two"]
+    assert [d.metadata.get("source") for d in got] == [
+        "runbooks/a.md",
+        "runbooks/b.md",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_inmemory_areplace_all_empty_after_seed_leaves_store_empty() -> None:
+    store = memory_store()
+    await store.areplace_all(
+        [Document(page_content="one", metadata={"source": "runbooks/a.md"})]
+    )
+    assert await store.areplace_all([]) == []
+    assert store.store == {}

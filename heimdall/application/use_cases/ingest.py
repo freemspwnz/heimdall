@@ -1,29 +1,38 @@
 from pathlib import Path
+from uuid import uuid4
 
-from langchain_core.embeddings import Embeddings
+from langchain_core.documents import Document
 
+from heimdall.application.protocols import VectorStore
 from heimdall.domain.chunker import chunk_markdown
 from heimdall.domain.models import Chunk
 
 from ..exceptions import KnowledgeUnavailable
-from ..protocols import VectorStore
 
 
 class Ingest:
     _INVENTORY = "inventory.md"
     _RUNBOOKS_GLOB = "*.md"
 
-    def __init__(
-        self, knowledge_dir: Path, store: VectorStore, embedder: Embeddings
-    ) -> None:
+    def __init__(self, knowledge_dir: Path, store: VectorStore) -> None:
         self._knowledge_dir = knowledge_dir
         self._store = store
-        self._embedder = embedder
 
     async def __call__(self) -> int:
         chunks = self._load_chunks()
-        await self._store.upsert(chunks, self._embedder)
-        return len(chunks)
+        docs = [
+            Document(
+                id=str(uuid4()),
+                page_content=chunk.text,
+                metadata={"source": chunk.source},
+            )
+            for chunk in chunks
+        ]
+        await self._replace_all(docs)
+        return len(docs)
+
+    async def _replace_all(self, docs: list[Document]) -> None:
+        await self._store.areplace_all(docs)
 
     def _load_chunks(self) -> list[Chunk]:
         if not self._knowledge_dir.is_dir():

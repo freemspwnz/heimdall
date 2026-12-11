@@ -107,3 +107,33 @@ def test_settings_rejects_non_unix_docker_host(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("DOCKER_HOST", "tcp://127.0.0.1:2375")
     with pytest.raises(ValidationError, match="unix://"):
         Settings(_env_file=None)
+
+
+def test_postgres_dsn_normalized_to_asyncpg(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+    s = Settings(_env_file=None)
+    assert s.postgres_dsn == (
+        "postgresql+asyncpg://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+
+
+def test_postgres_dsn_asyncpg_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN",
+        "postgresql+asyncpg://heimdall:heimdall@127.0.0.1:5432/heimdall",
+    )
+    s = Settings(_env_file=None)
+    assert s.postgres_dsn == (
+        "postgresql+asyncpg://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+
+
+def test_postgres_dsn_rejects_bad_scheme(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv("POSTGRES_DSN", "mysql://localhost/db")
+    with pytest.raises(ValidationError, match="POSTGRES_DSN"):
+        Settings(_env_file=None)

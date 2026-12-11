@@ -117,3 +117,11 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
         except Exception:
             self._logger.exception("vector delete failed")
             raise
+
+    async def areplace_all(self, documents: list[Document]) -> list[str]:
+        existing = list(self.store.keys())
+        if existing:
+            await self.adelete(existing)
+        if not documents:
+            return []
+        return await self.aadd_documents(documents)

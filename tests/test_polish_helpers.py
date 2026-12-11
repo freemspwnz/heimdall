@@ -1,52 +1,33 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
-import asyncpg
 import pytest
-from heimdall.infrastructure.agent.embedders import FakeEmbedder
-from heimdall.infrastructure.agent.stores import PgVectorStore
+from heimdall.infrastructure.agent.stores import LCPGVectorStore
+from langchain_core.documents import Document
+from tests.support import SilentLogger
 
 
 @pytest.mark.asyncio
-async def test_pg_empty_upsert_deletes_existing_rows() -> None:
-    conn = MagicMock()
-    conn.execute = AsyncMock()
-    conn.close = AsyncMock()
-    conn.transaction = MagicMock(
-        return_value=MagicMock(
-            __aenter__=AsyncMock(return_value=None),
-            __aexit__=AsyncMock(return_value=None),
-        )
-    )
+async def test_lc_pg_areplace_all_clears_then_adds() -> None:
+    inner = MagicMock()
+    inner.aadd_documents = AsyncMock(return_value=["id-1"])
+    store = LCPGVectorStore(inner, SilentLogger())
+    store.aclear = AsyncMock()  # type: ignore[method-assign]
 
-    with patch(
-        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect",
-        AsyncMock(return_value=conn),
-    ):
-        store = PgVectorStore("postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall")
-        await store.upsert([], FakeEmbedder())
+    docs = [Document(page_content="tunnel", metadata={"source": "runbooks/t.md"})]
+    ids = await store.areplace_all(docs)
 
-    conn.execute.assert_awaited()
-    sql = conn.execute.await_args.args[0]
-    assert "DELETE FROM chunks" in sql
-    conn.close.assert_awaited()
+    store.aclear.assert_awaited_once_with()
+    inner.aadd_documents.assert_awaited_once_with(docs)
+    assert ids == ["id-1"]
 
 
 @pytest.mark.asyncio
-async def test_pg_empty_upsert_ignores_missing_table() -> None:
-    conn = MagicMock()
+async def test_lc_pg_areplace_all_empty_only_clears() -> None:
+    inner = MagicMock()
+    inner.aadd_documents = AsyncMock()
+    store = LCPGVectorStore(inner, SilentLogger())
+    store.aclear = AsyncMock()  # type: ignore[method-assign]
 
-    async def execute(sql: str, *args: object) -> None:
-        if "DELETE FROM chunks" in sql:
-            raise asyncpg.UndefinedTableError("chunks")
-
-    conn.execute = AsyncMock(side_effect=execute)
-    conn.close = AsyncMock()
-
-    with patch(
-        "heimdall.infrastructure.agent.stores.pgvector.asyncpg.connect",
-        AsyncMock(return_value=conn),
-    ):
-        store = PgVectorStore("postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall")
-        await store.upsert([], FakeEmbedder())
-
-    conn.close.assert_awaited()
+    assert await store.areplace_all([]) == []
+    store.aclear.assert_awaited_once_with()
+    inner.aadd_documents.assert_not_awaited()

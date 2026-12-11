@@ -1,9 +1,8 @@
-from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import VectorStore
 
 from heimdall.application.exceptions import EmbeddingsUnavailable
-from heimdall.application.protocols import Logger, VectorStore
+from heimdall.application.protocols import Logger
 
-from ....constants import RETRIEVE_TOP_K
 from ..state import GraphState, StateUpdate
 
 
@@ -11,11 +10,9 @@ class retrieve:
     def __init__(
         self,
         retriever: VectorStore,
-        embedder: Embeddings,
         logger: Logger,
     ) -> None:
         self._retriever = retriever
-        self._embedder = embedder
         self._logger = logger
 
     async def __call__(self, state: GraphState) -> StateUpdate:
@@ -28,18 +25,17 @@ class retrieve:
 
     async def _search(self, state: GraphState) -> StateUpdate:
         try:
-            chunks = await self._retriever.search(
-                state["question"],
-                self._embedder,
-                k=RETRIEVE_TOP_K,
+            documents = await self._retriever.asimilarity_search(
+                query=state["question"],
             )
         except EmbeddingsUnavailable:
-            chunks = []
+            documents = []
         return self._log_sources(
             self._logger,
             {
                 "retrieved_chunks": [
-                    {"text": chunk.text, "source": chunk.source} for chunk in chunks
+                    {"text": doc.page_content, "source": doc.metadata.get("source")}
+                    for doc in documents
                 ]
             },
         )

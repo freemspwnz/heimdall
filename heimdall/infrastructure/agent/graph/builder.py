@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import VectorStore
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -9,7 +10,6 @@ from langgraph.graph.state import CompiledStateGraph
 from heimdall.application.protocols import (
     ChatModel,
     Logger,
-    VectorStore,
 )
 
 from ..tools import Docker, Loki, Tools, VictoriaMetrics
@@ -50,7 +50,7 @@ def build_graph(
     graph: StateGraph[GraphState, Any, GraphState, GraphState] = StateGraph(GraphState)
 
     graph.add_node("classify", classify(deps.chat, deps.embedder, deps.logger))
-    graph.add_node("retrieve", retrieve(deps.retriever, deps.embedder, deps.logger))
+    graph.add_node("retrieve", retrieve(deps.retriever, deps.logger))
     graph.add_node("preflight", preflight(tools, deps.logger))
     graph.add_node("investigate", investigate(deps.chat, tools))
     graph.add_node("answer", answer(deps.chat))

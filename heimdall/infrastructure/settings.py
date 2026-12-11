@@ -54,3 +54,14 @@ class Settings(BaseSettings):
     @property
     def docker_socket_path(self) -> str:
         return self.docker_host.removeprefix("unix://")
+
+    @field_validator("postgres_dsn")
+    @classmethod
+    def validate_postgres_dsn(cls, dsn: str) -> str:
+        dsn = dsn.strip()
+        for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
+            if dsn.startswith(prefix):
+                return "postgresql+asyncpg://" + dsn.removeprefix(prefix)
+        raise ValueError(
+            "POSTGRES_DSN must be postgresql://, postgres://, or postgresql+asyncpg://"
+        )

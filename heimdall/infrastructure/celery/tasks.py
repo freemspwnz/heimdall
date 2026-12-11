@@ -7,12 +7,8 @@ from langchain_core.embeddings import Embeddings
 from heimdall.application.protocols import Logger
 from heimdall.application.use_cases import Ingest
 
-from ..agent.embedders import (
-    LocalEmbedder,
-    build_giga_embedder,
-    load_sentence_transformer,
-)
-from ..agent.stores import PgVectorStore
+from ..agent.embedders import build_embedder
+from ..agent.stores import open_pgvectorstore
 from ..logger import get_logger
 from ..settings import Settings
 from .app import app
@@ -20,10 +16,9 @@ from .app import app
 
 class IngestTask(Task[[], int]):
     autoretry_for = ()
-    _embedder: Embeddings | None = None
-    _store: PgVectorStore | None = None
-    _logger: Logger | None = None
     _settings: Settings | None = None
+    _embedder: Embeddings | None = None
+    _logger: Logger | None = None
 
     @property
     def settings(self) -> Settings:
@@ -34,21 +29,8 @@ class IngestTask(Task[[], int]):
     @property
     def embedder(self) -> Embeddings:
         if self._embedder is None:
-            self._embedder = (
-                build_giga_embedder(self.settings, self.logger)
-                if self.settings.embedder == "gigachat"
-                else LocalEmbedder(
-                    model=load_sentence_transformer(self.settings.local_embedder_model),
-                    logger=self.logger,
-                )
-            )
+            self._embedder = build_embedder(self.settings, self.logger)
         return self._embedder
-
-    @property
-    def store(self) -> PgVectorStore:
-        if self._store is None:
-            self._store = PgVectorStore(self.settings.postgres_dsn)
-        return self._store
 
     @property
     def logger(self) -> Logger:
@@ -56,9 +38,13 @@ class IngestTask(Task[[], int]):
             self._logger = get_logger(self.settings)
         return self._logger
 
+    async def _run(self) -> int:
+        async with open_pgvectorstore(
+            self.settings.postgres_dsn, self.embedder, self.logger
+        ) as store:
+            return await Ingest(Path(self.settings.knowledge_dir), store)()
+
 
 @app.task(base=IngestTask, bind=True, name="heimdall.ingest_knowledge")
 def ingest_knowledge(self: IngestTask) -> int:
-    return asyncio.run(
-        Ingest(Path(self.settings.knowledge_dir), self.store, self.embedder)()
-    )
+    return asyncio.run(self._run())

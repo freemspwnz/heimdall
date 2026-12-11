@@ -1,9 +1,12 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, Self
 
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStore
 from langchain_postgres import Column, PGEngine, PGVectorStore
+from sqlalchemy import text
 
 from heimdall.application.protocols import Logger
 
@@ -63,29 +66,50 @@ class LCPGVectorStore(VectorStore):
         ids: list[str] | None = None,
         **kwargs: Any,
     ) -> Self:
-        raise NotImplementedError("use async build_pgvectorstore(...)")
+        raise NotImplementedError("use async with open_pgvectorstore(...)")
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._store, name)
 
+    async def areplace_all(self, documents: list[Document]) -> list[str]:
+        await self.aclear()
+        if not documents:
+            return []
+        return await self.aadd_documents(documents)
 
-async def build_pgvectorstore(
+    async def aclear(self) -> None:
+        engine = self._store._engine
+
+        async def _delete() -> None:
+            async with engine._pool.connect() as conn:
+                await conn.execute(text("DELETE FROM heimdall"))
+                await conn.commit()
+
+        await engine._run_as_async(_delete())
+
+
+@asynccontextmanager
+async def open_pgvectorstore(
     url: str, embedding: Embeddings, logger: Logger
-) -> LCPGVectorStore:
+) -> AsyncIterator[LCPGVectorStore]:
 
     engine = PGEngine.from_connection_string(url)
 
-    await engine.ainit_vectorstore_table(
-        table_name="heimdall",
-        vector_size=768,
-        metadata_columns=[Column("source", "TEXT")],
-    )
+    try:
+        await engine.ainit_vectorstore_table(
+            table_name="heimdall",
+            vector_size=768,
+            metadata_columns=[Column("source", "TEXT")],
+        )
 
-    store = await PGVectorStore.create(
-        engine=engine,
-        embedding_service=embedding,
-        table_name="heimdall",
-        metadata_columns=["source"],
-        k=RETRIEVE_TOP_K,
-    )
-    return LCPGVectorStore(store=store, logger=logger)
+        store = await PGVectorStore.create(
+            engine=engine,
+            embedding_service=embedding,
+            table_name="heimdall",
+            metadata_columns=["source"],
+            k=RETRIEVE_TOP_K,
+        )
+        yield LCPGVectorStore(store=store, logger=logger)
+
+    finally:
+        await engine.close()

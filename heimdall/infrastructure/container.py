@@ -5,24 +5,21 @@ from pathlib import Path
 from typing import Self
 
 from langchain_core.embeddings import Embeddings
+
+# from langchain_core.vectorstores import VectorStore
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from heimdall.application.protocols import (
     Graph,
     Logger,
     Scheduler,
-    VectorStore,
 )
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import GraphDeps, LangGraphRunner, build_graph
-from .agent.embedders import (
-    LocalEmbedder,
-    build_giga_embedder,
-    load_sentence_transformer,
-)
+from .agent.embedders import build_embedder
 from .agent.llms import build_giga_chat
-from .agent.stores import PgVectorStore
+from .agent.stores import LCPGVectorStore, open_pgvectorstore
 from .agent.tools import Docker, Loki, VictoriaMetrics
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
 from .celery.scheduler import CeleryScheduler
@@ -36,12 +33,16 @@ class Container:
         http: AiohttpClient,
         unix: AiohttpClient,
         checkpointer: AsyncSqliteSaver,
+        embedder: Embeddings,
+        store: LCPGVectorStore,
         logger: Logger,
     ) -> None:
         self._settings = settings
         self._http = http
         self._unix = unix
         self._checkpointer = checkpointer
+        self._embedder = embedder
+        self._store = store
         self._logger = logger
 
     @classmethod
@@ -55,22 +56,21 @@ class Container:
             checkpointer = await stack.enter_async_context(
                 AsyncSqliteSaver.from_conn_string(settings.checkpoint_path)
             )
+            embedder = build_embedder(settings, logger)
+            store = await stack.enter_async_context(
+                open_pgvectorstore(settings.postgres_dsn, embedder, logger)
+            )
             http = AiohttpClient(tcp_session, logger)
             unix = AiohttpClient(unix_session, logger)
-            yield cls(settings, http, unix, checkpointer, logger)
+            yield cls(settings, http, unix, checkpointer, embedder, store, logger)
 
-    @cached_property
-    def store(self) -> VectorStore:
-        return PgVectorStore(self._settings.postgres_dsn)
+    @property
+    def store(self) -> LCPGVectorStore:
+        return self._store
 
-    @cached_property
+    @property
     def embedder(self) -> Embeddings:
-        if self._settings.embedder == "gigachat":
-            return build_giga_embedder(self._settings, self._logger)
-        return LocalEmbedder(
-            model=load_sentence_transformer(self._settings.local_embedder_model),
-            logger=self._logger,
-        )
+        return self._embedder
 
     @property
     def logger(self) -> Logger:
@@ -96,7 +96,7 @@ class Container:
 
     @cached_property
     def ingest_uc(self) -> Ingest:
-        return Ingest(self.knowledge_dir, self.store, self.embedder)
+        return Ingest(self.knowledge_dir, self.store)
 
     @cached_property
     def decide_uc(self) -> Decide:

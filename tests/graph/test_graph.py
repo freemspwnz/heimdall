@@ -3,11 +3,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from heimdall.domain.models import Chunk, Observation
+from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
-from heimdall.infrastructure.agent.stores import InMemoryVectorStore
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
@@ -19,6 +19,7 @@ from tests.support import (
     classify_turn,
     diagnose_turn,
     investigate_turns,
+    memory_store,
     postgres_chat,
     propose_turn,
     text_turn,
@@ -103,21 +104,20 @@ async def make_graph(
     embedder: Any | None = None,
     seed: bool = True,
 ) -> Any:
-    store = InMemoryVectorStore()
     emb = embedder if embedder is not None else FakeEmbedder()
+    store = memory_store(emb)
     if seed:
-        await store.upsert(
+        await store.areplace_all(
             [
-                Chunk(
-                    text="Рестарт postgres рвёт активные соединения.",
-                    source="runbooks/postgres.md",
+                Document(
+                    page_content="Рестарт postgres рвёт активные соединения.",
+                    metadata={"source": "runbooks/postgres.md"},
                 ),
-                Chunk(
-                    text="Туннель локально это 3x-ui.",
-                    source="runbooks/tunnel.md",
+                Document(
+                    page_content="Туннель локально это 3x-ui.",
+                    metadata={"source": "runbooks/tunnel.md"},
                 ),
-            ],
-            emb,
+            ]
         )
     return build_graph(
         deps=GraphDeps(

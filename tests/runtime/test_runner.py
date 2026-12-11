@@ -8,13 +8,13 @@ from heimdall.domain.models import Action, Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
-from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import (
     SilentLogger,
     classify_turn,
     diagnose_turn,
+    memory_store,
     postgres_chat,
     propose_turn,
 )
@@ -57,7 +57,7 @@ class FakeVictoriaMetrics:
 def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     return build_graph(
         deps=GraphDeps(
-            retriever=InMemoryVectorStore(),
+            retriever=memory_store(),
             embedder=FakeEmbedder(),
             chat=chat,
             docker=docker if docker is not None else FakeDocker(),
