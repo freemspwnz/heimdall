@@ -1,16 +1,15 @@
 from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
-from heimdall.application.exceptions import ChatUnavailable, EmbeddingsUnavailable
+from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.infrastructure.agent.embedders import GigaChatEmbedder, RAGFakeEmbedder
 from heimdall.infrastructure.agent.embedders.gigachat import build_giga_embedder
-from heimdall.infrastructure.agent.llms import (
-    FakeChatModel,
-    GigaChatChatModel,
-    build_giga_chat,
-)
+from heimdall.infrastructure.agent.llms import FakeChatModel, build_gigachat
+from heimdall.infrastructure.agent.llms.callback import ModelLogHandler
 from heimdall.infrastructure.settings import Settings
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 from langchain_gigachat import GigaChat, GigaChatEmbeddings
 from pydantic import BaseModel
 from tests.support import RecordingLogger, SilentLogger, tool_call
@@ -111,34 +110,45 @@ async def test_fake_embedder_keyword_bag_of_words() -> None:
 
 
 @pytest.mark.asyncio
-async def test_gigachat_chat_logs_request_and_response() -> None:
-    inner = MagicMock()
-    inner.model = "GigaChat-3-Ultra"
-    bound = MagicMock()
-    bound.ainvoke = AsyncMock(
-        return_value=AIMessage(
-            content="контейнер\nжив",
-            tool_calls=[
-                {
-                    "name": "docker_inspect",
-                    "args": {"name": "postgres"},
-                    "id": "1",
-                    "type": "tool_call",
-                }
-            ],
-        )
-    )
-    inner.bind_tools = MagicMock(return_value=bound)
+async def test_model_log_handler_logs_request_and_response() -> None:
     recorded = RecordingLogger()
-    model = GigaChatChatModel(inner, recorded)
+    handler = ModelLogHandler("GigaChat-3-Ultra", recorded)
+    run_id = uuid4()
+    messages = [HumanMessage(content="как дела")]
 
-    await model.bind_tools([_tool("docker_inspect")]).ainvoke(
-        [HumanMessage(content="как дела")],
-        config={"tags": ["investigate"], "metadata": {"node": "investigate"}},
+    await handler.on_chat_model_start(
+        {},
+        [messages],
+        run_id=run_id,
+        invocation_params={
+            "tools": [{"function": {"name": "docker_inspect"}}],
+        },
+    )
+    await handler.on_llm_end(
+        LLMResult(
+            generations=[
+                [
+                    ChatGeneration(
+                        message=AIMessage(
+                            content="контейнер\nжив",
+                            tool_calls=[
+                                {
+                                    "name": "docker_inspect",
+                                    "args": {"name": "postgres"},
+                                    "id": "1",
+                                    "type": "tool_call",
+                                }
+                            ],
+                        )
+                    )
+                ]
+            ]
+        ),
+        run_id=run_id,
     )
 
     assert recorded.lines[0] == (
-        "model request node=investigate model=GigaChat-3-Ultra "
+        "model request model=GigaChat-3-Ultra "
         "messages=1 roles=human tools=docker_inspect"
     )
     assert recorded.lines[1] == (
@@ -148,94 +158,22 @@ async def test_gigachat_chat_logs_request_and_response() -> None:
 
 
 @pytest.mark.asyncio
-async def test_diagnose_logs_full_content_and_investigate_truncates() -> None:
-    body = "А" * 180 + "\nхвост"
-    inner = MagicMock()
-    inner.model = "GigaChat-3-Ultra"
-    inner.ainvoke = AsyncMock(return_value=AIMessage(content=body))
+async def test_model_log_handler_logs_failure() -> None:
     recorded = RecordingLogger()
-    model = GigaChatChatModel(inner, recorded)
-
-    await model.ainvoke(
-        [HumanMessage(content="q")],
-        config={"metadata": {"node": "diagnose"}},
-    )
-    await model.ainvoke(
-        [HumanMessage(content="q")],
-        config={"metadata": {"node": "answer"}},
-    )
-    await model.ainvoke(
-        [HumanMessage(content="q")],
-        config={"metadata": {"node": "investigate"}},
-    )
-
-    flat = "А" * 180 + " хвост"
-    assert recorded.lines[1] == f"model response tool_calls= content={flat}"
-    assert recorded.lines[3] == f"model response tool_calls= content={flat}"
-    assert recorded.lines[5] == ("model response tool_calls= content=" + flat[:160])
-
-
-@pytest.mark.asyncio
-async def test_gigachat_chat_logs_failure_and_reraises() -> None:
-    inner = MagicMock()
-    inner.model = "GigaChat-3-Ultra"
-    inner.ainvoke = AsyncMock(side_effect=RuntimeError("busy"))
-    recorded = RecordingLogger()
-    model = GigaChatChatModel(inner, recorded)
-    with pytest.raises(ChatUnavailable, match="busy"):
-        await model.ainvoke([HumanMessage(content="q")])
+    handler = ModelLogHandler("GigaChat-3-Ultra", recorded)
+    await handler.on_llm_error(RuntimeError("busy"), run_id=uuid4())
     assert recorded.lines[-1] == "model call failed model=GigaChat-3-Ultra"
 
 
 @pytest.mark.asyncio
-async def test_gigachat_with_structured_output_logs_and_returns_model() -> None:
-    inner = MagicMock()
-    inner.model = "GigaChat-3-Ultra"
-    structured = MagicMock()
-    structured.ainvoke = AsyncMock(return_value=_ReportOut(report="ок"))
-    inner.with_structured_output = MagicMock(return_value=structured)
+async def test_model_log_handler_logs_plain_text_generation() -> None:
     recorded = RecordingLogger()
-    model = GigaChatChatModel(inner, recorded)
-
-    got = await model.with_structured_output(_ReportOut, method="json_schema").ainvoke(
-        [HumanMessage(content="q")],
-        config={"metadata": {"node": "diagnose"}},
+    handler = ModelLogHandler("GigaChat-3-Ultra", recorded)
+    await handler.on_llm_end(
+        LLMResult(generations=[[Generation(text="plain ok")]]),
+        run_id=uuid4(),
     )
-
-    assert got == _ReportOut(report="ок")
-    inner.with_structured_output.assert_called_once_with(
-        _ReportOut, include_raw=False, method="json_schema"
-    )
-    assert recorded.lines[0].startswith(
-        "model request node=diagnose model=GigaChat-3-Ultra "
-    )
-    assert recorded.lines[1] == ('model response tool_calls= content={"report":"ок"}')
-
-
-@pytest.mark.asyncio
-async def test_gigachat_with_structured_output_include_raw_logs_parsed() -> None:
-    inner = MagicMock()
-    inner.model = "GigaChat-3-Ultra"
-    structured = MagicMock()
-    structured.ainvoke = AsyncMock(
-        return_value={
-            "raw": AIMessage(content='{"report": "x"}'),
-            "parsed": _ReportOut(report="x"),
-            "parsing_error": None,
-        }
-    )
-    inner.with_structured_output = MagicMock(return_value=structured)
-    recorded = RecordingLogger()
-    model = GigaChatChatModel(inner, recorded)
-
-    got = await model.with_structured_output(_ReportOut, include_raw=True).ainvoke(
-        [HumanMessage(content="q")],
-        config={"metadata": {"node": "propose"}},
-    )
-
-    assert got["parsed"] == _ReportOut(report="x")
-    inner.with_structured_output.assert_called_once_with(_ReportOut, include_raw=True)
-    assert recorded.lines[1] == ('model response tool_calls= content={"report":"x"}')
+    assert recorded.lines[0] == "model response tool_calls= content=plain ok"
 
 
 @pytest.mark.asyncio
@@ -270,16 +208,16 @@ async def test_gigachat_embedder_wraps_errors() -> None:
         await embedder.aembed_documents(["x"])
 
 
-def test_build_giga_chat_wires_settings() -> None:
+def test_build_gigachat_wires_settings() -> None:
     settings = _settings(gigachat_verify_ssl=False)
-    model = build_giga_chat(settings, RecordingLogger())
-    assert isinstance(model, GigaChatChatModel)
-    assert isinstance(model._chat, GigaChat)
-    assert model._chat.credentials == settings.gigachat_credentials
-    assert model._chat.base_url == settings.gigachat_base_url
-    assert model._chat.model == settings.gigachat_chat_model
-    assert model._chat.scope == settings.gigachat_scope
-    assert model._chat.verify_ssl_certs is False
+    model = build_gigachat(settings, RecordingLogger())
+    assert isinstance(model, GigaChat)
+    assert model.credentials == settings.gigachat_credentials
+    assert model.base_url == settings.gigachat_base_url
+    assert model.model == settings.gigachat_chat_model
+    assert model.scope == settings.gigachat_scope
+    assert model.verify_ssl_certs is False
+    assert any(isinstance(cb, ModelLogHandler) for cb in (model.callbacks or []))
 
 
 def test_build_giga_embedder_wires_settings() -> None:

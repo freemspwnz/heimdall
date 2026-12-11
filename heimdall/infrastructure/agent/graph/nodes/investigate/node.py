@@ -1,8 +1,8 @@
 from dataclasses import asdict
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
-from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Observation
 
 from .....constants import MAX_TOOL_CALLS_PER_ROUND
@@ -13,7 +13,7 @@ from .prompts import INVESTIGATE_SYSTEM
 
 
 class investigate:
-    def __init__(self, chat: ChatModel, tools: Tools) -> None:
+    def __init__(self, chat: BaseChatModel, tools: Tools) -> None:
         self._chat = chat
         self._tools = tools
 

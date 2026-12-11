@@ -1,7 +1,10 @@
+from typing import cast
+
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
-from heimdall.application.protocols import ChatModel, Logger
+from heimdall.application.protocols import Logger
 
 from .....constants import DEFAULT_QUESTION_KIND
 from ...state import GraphState, StateUpdate
@@ -10,7 +13,9 @@ from .result import ClassifyResult
 
 
 class classify:
-    def __init__(self, chat: ChatModel, embeddings: Embeddings, logger: Logger) -> None:
+    def __init__(
+        self, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+    ) -> None:
         self._chat = chat
         self._logger = logger
         self._prompt = build_classify_prompt(embeddings)
@@ -25,11 +30,14 @@ class classify:
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)
         try:
-            response: ClassifyResult = await self._chat.with_structured_output(
-                ClassifyResult, method="json_schema"
-            ).ainvoke(
-                messages,
-                config={"tags": ["classify"], "metadata": {"node": "classify"}},
+            response = cast(
+                ClassifyResult,
+                await self._chat.with_structured_output(
+                    ClassifyResult, method="json_schema"
+                ).ainvoke(
+                    messages,
+                    config={"tags": ["classify"], "metadata": {"node": "classify"}},
+                ),
             )
         except Exception:
             self._logger.exception("classify failed; defaulting to diagnose")

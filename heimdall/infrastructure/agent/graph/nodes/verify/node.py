@@ -1,8 +1,7 @@
 from dataclasses import asdict
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
-
-from heimdall.application.protocols import ChatModel
 
 from ....tools import DOCKER_INSPECT, Docker
 from ...state import GraphState, StateUpdate
@@ -12,7 +11,7 @@ from .prompts import VERIFY_SYSTEM
 
 
 class verify:
-    def __init__(self, chat: ChatModel, docker: Docker) -> None:
+    def __init__(self, chat: BaseChatModel, docker: Docker) -> None:
         self._chat = chat
         self._docker = docker
 

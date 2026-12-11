@@ -1,7 +1,8 @@
-from langchain_core.embeddings import Embeddings
-from langchain_core.messages import HumanMessage
+from typing import cast
 
-from heimdall.application.protocols import ChatModel
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage
 
 from .....constants import DEFAULT_CONFIDENCE
 from ...state import GraphState, StateUpdate
@@ -12,7 +13,7 @@ from .result import DiagnoseResult
 
 
 class diagnose:
-    def __init__(self, chat: ChatModel, embeddings: Embeddings) -> None:
+    def __init__(self, chat: BaseChatModel, embeddings: Embeddings) -> None:
         self._chat = chat
         self._prompt = build_diagnose_prompt(embeddings)
 
@@ -21,11 +22,14 @@ class diagnose:
         prompt = await self._prompt.ainvoke({"input": state["question"]})
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)
-        response: DiagnoseResult = await self._chat.with_structured_output(
-            DiagnoseResult, method="json_schema"
-        ).ainvoke(
-            messages,
-            config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
+        response = cast(
+            DiagnoseResult,
+            await self._chat.with_structured_output(
+                DiagnoseResult, method="json_schema"
+            ).ainvoke(
+                messages,
+                config={"tags": ["diagnose"], "metadata": {"node": "diagnose"}},
+            ),
         )
         report = response.report
         if response.unknown:

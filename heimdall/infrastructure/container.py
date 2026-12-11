@@ -18,7 +18,7 @@ from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import GraphDeps, LangGraphRunner, build_graph
 from .agent.embedders import build_embedder
-from .agent.llms import build_giga_chat
+from .agent.llms import build_gigachat
 from .agent.stores import LCPGVectorStore, open_pgvectorstore
 from .agent.tools import Docker, Loki, VictoriaMetrics
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
@@ -77,15 +77,11 @@ class Container:
         return self._logger
 
     @cached_property
-    def knowledge_dir(self) -> Path:
-        return Path(self._settings.knowledge_dir)
-
-    @cached_property
     def graph(self) -> Graph:
         deps = GraphDeps(
             retriever=self.store,
             embedder=self.embedder,
-            chat=build_giga_chat(self._settings, self.logger),
+            chat=build_gigachat(self._settings, self.logger),
             docker=Docker(self._settings.docker_host, self._unix),
             loki=Loki(self._settings.loki_url, self._http),
             vm=VictoriaMetrics(self._settings.victoriametrics_url, self._http),
@@ -96,7 +92,7 @@ class Container:
 
     @cached_property
     def ingest_uc(self) -> Ingest:
-        return Ingest(self.knowledge_dir, self.store)
+        return Ingest(Path(self._settings.knowledge_dir), self.store)
 
     @cached_property
     def decide_uc(self) -> Decide:

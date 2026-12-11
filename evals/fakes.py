@@ -1,10 +1,10 @@
 from typing import Any
 
-from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from langchain_core.documents import Document
+from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import SilentLogger, memory_store
 
@@ -72,7 +72,7 @@ class FakeVictoriaMetrics:
 
 
 async def make_graph(
-    chat: ChatModel,
+    chat: BaseChatModel,
     *,
     docker: FakeDocker,
     loki: FakeLoki,

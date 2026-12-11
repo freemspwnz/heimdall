@@ -6,9 +6,9 @@ from typing import Any, Literal
 
 import yaml
 from dotenv import load_dotenv
-from heimdall.application.protocols import ChatModel
-from heimdall.infrastructure.agent.llms import FakeChatModel, build_giga_chat
+from heimdall.infrastructure.agent.llms import FakeChatModel, build_gigachat
 from heimdall.infrastructure.settings import Settings
+from langchain_core.language_models import BaseChatModel
 from langgraph.types import Command
 from tests.support import SilentLogger
 
@@ -29,13 +29,13 @@ class EvalsRunner:
 
     async def run(self) -> None:
         outcomes: list[CaseOutcome] = []
-        chat: ChatModel | None = None
+        chat: BaseChatModel | None = None
         if self._mode == "offline":
             cases_dir = self.OFFLINE_CASES
         else:
             cases_dir = self.LIVE_CASES
             load_dotenv(override=True)
-            chat = build_giga_chat(Settings(), SilentLogger())
+            chat = build_gigachat(Settings(), SilentLogger())
 
         for path in sorted(cases_dir.glob("*.yaml")):
             case = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -78,7 +78,7 @@ class EvalsRunner:
         self,
         case: dict[str, Any],
         *,
-        chat: ChatModel | None = None,
+        chat: BaseChatModel | None = None,
     ) -> CaseResult:
         fx = case.get("fixtures") or {}
         docker = FakeDocker(**(fx.get("docker") or {}))
@@ -88,7 +88,9 @@ class EvalsRunner:
         if chat is None:
             if "script" not in case:
                 raise ValueError(f"{case.get('id')}: offline case needs script")
-            model: ChatModel = FakeChatModel(responses=script_to_turns(case["script"]))
+            model: BaseChatModel = FakeChatModel(
+                responses=script_to_turns(case["script"])
+            )
         else:
             model = chat
 

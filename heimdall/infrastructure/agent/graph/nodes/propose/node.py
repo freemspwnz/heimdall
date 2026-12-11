@@ -1,11 +1,12 @@
 import json
 import re
 from dataclasses import asdict
+from typing import cast
 
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
-from heimdall.application.protocols import ChatModel
 from heimdall.domain.models import Action
 
 from .....constants import NEVER_RESTART
@@ -24,7 +25,7 @@ class propose:
     )
     _HEALTH_RE = re.compile(r'"Health"\s*:\s*\{[^{}]*"Status"\s*:\s*"([^"]+)"')
 
-    def __init__(self, chat: ChatModel, embeddings: Embeddings) -> None:
+    def __init__(self, chat: BaseChatModel, embeddings: Embeddings) -> None:
         self._chat = chat
         self._prompt = build_propose_prompt(embeddings)
 
@@ -33,11 +34,14 @@ class propose:
         prompt = await self._prompt.ainvoke({"input": state["question"]})
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)
-        response: ProposeResult = await self._chat.with_structured_output(
-            ProposeResult, method="json_schema"
-        ).ainvoke(
-            messages,
-            config={"tags": ["propose"], "metadata": {"node": "propose"}},
+        response = cast(
+            ProposeResult,
+            await self._chat.with_structured_output(
+                ProposeResult, method="json_schema"
+            ).ainvoke(
+                messages,
+                config={"tags": ["propose"], "metadata": {"node": "propose"}},
+            ),
         )
         report = response.report
         out = response.action

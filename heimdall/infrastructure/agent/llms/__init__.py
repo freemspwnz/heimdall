@@ -1,8 +1,7 @@
 from .fake import FakeChatModel
-from .gigachat import GigaChatChatModel, build_giga_chat
+from .gigachat import build_gigachat
 
 __all__ = [
     "FakeChatModel",
-    "GigaChatChatModel",
-    "build_giga_chat",
+    "build_gigachat",
 ]

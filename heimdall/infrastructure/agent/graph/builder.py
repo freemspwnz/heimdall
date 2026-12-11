@@ -2,15 +2,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
 from langchain_core.vectorstores import VectorStore
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from heimdall.application.protocols import (
-    ChatModel,
-    Logger,
-)
+from heimdall.application.protocols import Logger
 
 from ..tools import Docker, Loki, Tools, VictoriaMetrics
 from .edges import after_confirm, after_diagnose, after_investigate, after_propose
@@ -33,7 +31,7 @@ from .state import GraphState
 class GraphDeps:
     retriever: VectorStore
     embedder: Embeddings
-    chat: ChatModel
+    chat: BaseChatModel
     docker: Docker
     loki: Loki
     vm: VictoriaMetrics
