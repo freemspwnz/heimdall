@@ -1,0 +1,119 @@
+from collections.abc import Callable, Sequence
+from typing import Any, Self
+
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import InMemoryVectorStore
+
+from heimdall.application.protocols import Logger
+
+
+class LCInMemoryVectorStore(InMemoryVectorStore):
+    def __init__(self, embedding: Embeddings, logger: Logger) -> None:
+        super().__init__(embedding)
+        self._logger = logger
+
+    @classmethod
+    def from_texts(
+        cls,
+        texts: list[str],
+        embedding: Embeddings,
+        metadatas: list[dict[str, Any]] | None = None,
+        *,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Self:
+        logger = kwargs.pop("logger", None)
+        if logger is None:
+            raise TypeError("logger is required")
+        store = cls(embedding=embedding, logger=logger)
+        store.add_texts(texts=texts, metadatas=metadatas, ids=ids, **kwargs)
+        return store
+
+    @classmethod
+    async def afrom_texts(
+        cls,
+        texts: list[str],
+        embedding: Embeddings,
+        metadatas: list[dict[str, Any]] | None = None,
+        *,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Self:
+        logger = kwargs.pop("logger", None)
+        if logger is None:
+            raise TypeError("logger is required")
+        store = cls(embedding=embedding, logger=logger)
+        await store.aadd_texts(texts=texts, metadatas=metadatas, ids=ids, **kwargs)
+        return store
+
+    def add_documents(
+        self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
+    ) -> list[str]:
+        self._logger.info("vector add count={}", len(documents))
+        try:
+            return super().add_documents(documents, ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector add failed")
+            raise
+
+    async def aadd_documents(
+        self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
+    ) -> list[str]:
+        self._logger.info("vector add count={}", len(documents))
+        try:
+            return await super().aadd_documents(documents, ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector add failed")
+            raise
+
+    def _similarity_search_with_score_by_vector(
+        self,
+        embedding: list[float],
+        k: int = 4,
+        filter: Callable[[Document], bool] | None = None,
+    ) -> list[tuple[Document, float, list[float]]]:
+        self._logger.info("vector search with score by vector k={}", k)
+        try:
+            docs = super()._similarity_search_with_score_by_vector(
+                embedding, k=k, filter=filter
+            )
+        except Exception:
+            self._logger.exception("vector search with score by vector failed")
+            raise
+        self._logger.info("vector search with score by vector hits={}", len(docs))
+        return docs
+
+    def max_marginal_relevance_search_by_vector(
+        self,
+        embedding: list[float],
+        k: int = 4,
+        fetch_k: int = 20,
+        lambda_mult: float = 0.5,
+        *,
+        filter: Callable[[Document], bool] | None = None,
+        **kwargs: Any,
+    ) -> list[Document]:
+        self._logger.info("vector max marginal relevance search by vector k={}", k)
+        try:
+            docs = super().max_marginal_relevance_search_by_vector(
+                embedding,
+                k=k,
+                fetch_k=fetch_k,
+                lambda_mult=lambda_mult,
+                filter=filter,
+                **kwargs,
+            )
+        except Exception:
+            self._logger.exception("vector max marginal relevance search failed")
+            raise
+        self._logger.info("vector max marginal relevance search hits={}", len(docs))
+        return docs
+
+    def delete(self, ids: Sequence[str] | None = None, **kwargs: Any) -> None:
+        self._logger.info("vector delete count={}", len(ids) if ids is not None else 0)
+        try:
+            super().delete(ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector delete failed")
+            raise
