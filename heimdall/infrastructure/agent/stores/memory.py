@@ -1,51 +1,127 @@
-import math
+from collections.abc import Callable, Sequence
+from typing import Any, Self
 
+from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import InMemoryVectorStore
 
-from heimdall.domain.models import Chunk
-
-from ...constants import RETRIEVE_TOP_K
+from heimdall.application.protocols import Logger
 
 
-class InMemoryVectorStore:
-    def __init__(self) -> None:
-        self._items: list[tuple[Chunk, list[float]]] = []
+class LCInMemoryVectorStore(InMemoryVectorStore):
+    def __init__(self, embedding: Embeddings, logger: Logger) -> None:
+        super().__init__(embedding)
+        self._logger = logger
 
-    async def upsert(self, chunks: list[Chunk], embedder: Embeddings) -> None:
-        if not chunks:
-            self._items = []
-            return
-        vectors = await embedder.aembed_documents([chunk.text for chunk in chunks])
-        self._items = list(zip(chunks, vectors, strict=True))
+    @classmethod
+    def from_texts(
+        cls,
+        texts: list[str],
+        embedding: Embeddings,
+        metadatas: list[dict[str, Any]] | None = None,
+        *,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Self:
+        logger = kwargs.pop("logger", None)
+        if logger is None:
+            raise TypeError("logger is required")
+        store = cls(embedding=embedding, logger=logger)
+        store.add_texts(texts=texts, metadatas=metadatas, ids=ids, **kwargs)
+        return store
 
-    async def list_chunks(self) -> list[Chunk]:
-        return [chunk for chunk, _vector in self._items]
+    @classmethod
+    async def afrom_texts(
+        cls,
+        texts: list[str],
+        embedding: Embeddings,
+        metadatas: list[dict[str, Any]] | None = None,
+        *,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Self:
+        logger = kwargs.pop("logger", None)
+        if logger is None:
+            raise TypeError("logger is required")
+        store = cls(embedding=embedding, logger=logger)
+        await store.aadd_texts(texts=texts, metadatas=metadatas, ids=ids, **kwargs)
+        return store
 
-    async def search(
+    def add_documents(
+        self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
+    ) -> list[str]:
+        self._logger.info("vector add count={}", len(documents))
+        try:
+            return super().add_documents(documents, ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector add failed")
+            raise
+
+    async def aadd_documents(
+        self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
+    ) -> list[str]:
+        self._logger.info("vector add count={}", len(documents))
+        try:
+            return await super().aadd_documents(documents, ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector add failed")
+            raise
+
+    def _similarity_search_with_score_by_vector(
         self,
-        query: str,
-        embedder: Embeddings,
-        k: int = RETRIEVE_TOP_K,
-    ) -> list[Chunk]:
-        if not self._items:
-            return []
-        query_vector = await embedder.aembed_query(query)
-        scored: list[tuple[float, int, Chunk]] = [
-            (self._cosine_similarity(query_vector, vector), index, chunk)
-            for index, (chunk, vector) in enumerate(self._items)
-        ]
-        scored.sort(key=lambda item: (item[0], -item[1]), reverse=True)
-        return [chunk for _, _, chunk in scored[:k]]
+        embedding: list[float],
+        k: int = 4,
+        filter: Callable[[Document], bool] | None = None,
+    ) -> list[tuple[Document, float, list[float]]]:
+        self._logger.info("vector search with score by vector k={}", k)
+        try:
+            docs = super()._similarity_search_with_score_by_vector(
+                embedding, k=k, filter=filter
+            )
+        except Exception:
+            self._logger.exception("vector search with score by vector failed")
+            raise
+        self._logger.info("vector search with score by vector hits={}", len(docs))
+        return docs
 
-    @staticmethod
-    def _cosine_similarity(left: list[float], right: list[float]) -> float:
-        dot = 0.0
-        norm_a = 0.0
-        norm_b = 0.0
-        for a, b in zip(left, right, strict=True):
-            dot += a * b
-            norm_a += a * a
-            norm_b += b * b
-        if norm_a == 0.0 or norm_b == 0.0:
-            return 0.0
-        return dot / (math.sqrt(norm_a) * math.sqrt(norm_b))
+    def max_marginal_relevance_search_by_vector(
+        self,
+        embedding: list[float],
+        k: int = 4,
+        fetch_k: int = 20,
+        lambda_mult: float = 0.5,
+        *,
+        filter: Callable[[Document], bool] | None = None,
+        **kwargs: Any,
+    ) -> list[Document]:
+        self._logger.info("vector max marginal relevance search by vector k={}", k)
+        try:
+            docs = super().max_marginal_relevance_search_by_vector(
+                embedding,
+                k=k,
+                fetch_k=fetch_k,
+                lambda_mult=lambda_mult,
+                filter=filter,
+                **kwargs,
+            )
+        except Exception:
+            self._logger.exception("vector max marginal relevance search failed")
+            raise
+        self._logger.info("vector max marginal relevance search hits={}", len(docs))
+        return docs
+
+    def delete(self, ids: Sequence[str] | None = None, **kwargs: Any) -> None:
+        self._logger.info("vector delete count={}", len(ids) if ids is not None else 0)
+        try:
+            super().delete(ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector delete failed")
+            raise
+
+    async def areplace_all(self, documents: list[Document]) -> list[str]:
+        existing = list(self.store.keys())
+        if existing:
+            await self.adelete(existing)
+        if not documents:
+            return []
+        return await self.aadd_documents(documents)

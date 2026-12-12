@@ -1,12 +1,8 @@
-from .lc_memory import LCInMemoryVectorStore
-from .lc_pgvector import LCPGVectorStore, open_pgvectorstore
-from .memory import InMemoryVectorStore
-from .pgvector import PgVectorStore
+from .memory import LCInMemoryVectorStore
+from .pgvector import LCPGVectorStore, open_pgvectorstore
 
 __all__ = [
-    "InMemoryVectorStore",
     "LCInMemoryVectorStore",
     "LCPGVectorStore",
-    "PgVectorStore",
     "open_pgvectorstore",
 ]

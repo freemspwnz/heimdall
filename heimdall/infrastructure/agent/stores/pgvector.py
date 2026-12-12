@@ -1,86 +1,115 @@
-import asyncpg
-from langchain_core.embeddings import Embeddings
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any, Self
 
-from heimdall.domain.models import Chunk
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import VectorStore
+from langchain_postgres import Column, PGEngine, PGVectorStore
+from sqlalchemy import text
+
+from heimdall.application.protocols import Logger
 
 from ...constants import RETRIEVE_TOP_K
 
 
-class PgVectorStore:
-    def __init__(self, dsn: str) -> None:
-        self._dsn = dsn
+class LCPGVectorStore(VectorStore):
+    def __init__(self, store: PGVectorStore, logger: Logger) -> None:
+        self._store = store
+        self._logger = logger
 
-    async def ensure_schema(self) -> None:
-        conn = await asyncpg.connect(self._dsn)
+    async def aadd_documents(
+        self, documents: list[Document], **kwargs: Any
+    ) -> list[str]:
+        self._logger.info("vector add count={}", len(documents))
         try:
-            await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-        finally:
-            await conn.close()
+            return await self._store.aadd_documents(documents, **kwargs)
+        except Exception:
+            self._logger.exception("vector add failed")
+            raise
 
-    async def upsert(self, chunks: list[Chunk], embedder: Embeddings) -> None:
-        await self.ensure_schema()
-        if not chunks:
-            conn = await asyncpg.connect(self._dsn)
-            try:
-                try:
-                    await conn.execute("DELETE FROM chunks")
-                except asyncpg.UndefinedTableError:
-                    return
-            finally:
-                await conn.close()
-            return
-        vectors = await embedder.aembed_documents([chunk.text for chunk in chunks])
-        dimension = len(vectors[0])
-        conn = await asyncpg.connect(self._dsn)
+    async def asimilarity_search(
+        self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
+    ) -> list[Document]:
+        self._logger.info("vector search k={}", k)
         try:
-            await conn.execute(
-                "CREATE TABLE IF NOT EXISTS chunks ("
-                "id bigserial, "
-                "source text, "
-                "body text, "
-                f"embedding vector({dimension})"
-                ")"
-            )
-            async with conn.transaction():
-                await conn.execute("DELETE FROM chunks")
-                await conn.executemany(
-                    "INSERT INTO chunks (source, body, embedding)"
-                    " VALUES ($1, $2, $3::vector)",
-                    [
-                        (chunk.source, chunk.text, self._vector_literal(vector))
-                        for chunk, vector in zip(chunks, vectors, strict=True)
-                    ],
-                )
-        finally:
-            await conn.close()
+            return await self._store.asimilarity_search(query, k=k, **kwargs)
+        except Exception:
+            self._logger.exception("vector search failed")
+            raise
 
-    async def list_chunks(self) -> list[Chunk]:
-        conn = await asyncpg.connect(self._dsn)
+    async def adelete(self, ids: list[str] | None = None, **kwargs: Any) -> bool | None:
+        self._logger.info("vector delete count={}", len(ids) if ids is not None else 0)
         try:
-            rows = await conn.fetch("SELECT source, body FROM chunks ORDER BY id")
-        finally:
-            await conn.close()
-        return [Chunk(text=row["body"], source=row["source"]) for row in rows]
+            return await self._store.adelete(ids=ids, **kwargs)
+        except Exception:
+            self._logger.exception("vector delete failed")
+            raise
 
-    async def search(
-        self,
-        query: str,
-        embedder: Embeddings,
-        k: int = RETRIEVE_TOP_K,
-    ) -> list[Chunk]:
-        query_vector = await embedder.aembed_query(query)
-        conn = await asyncpg.connect(self._dsn)
+    def similarity_search(
+        self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
+    ) -> list[Document]:
+        self._logger.info("vector search k={}", k)
         try:
-            rows = await conn.fetch(
-                "SELECT source, body FROM chunks "
-                "ORDER BY embedding <=> $1::vector LIMIT $2",
-                self._vector_literal(query_vector),
-                k,
-            )
-        finally:
-            await conn.close()
-        return [Chunk(text=row["body"], source=row["source"]) for row in rows]
+            return self._store.similarity_search(query, k=k, **kwargs)
+        except Exception:
+            self._logger.exception("vector search failed")
+            raise
 
-    @staticmethod
-    def _vector_literal(vector: list[float]) -> str:
-        return "[" + ",".join(str(value) for value in vector) + "]"
+    @classmethod
+    def from_texts(
+        cls,
+        texts: list[str],
+        embedding: Embeddings,
+        metadatas: list[dict[str, Any]] | None = None,
+        *,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Self:
+        raise NotImplementedError("use async with open_pgvectorstore(...)")
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._store, name)
+
+    async def areplace_all(self, documents: list[Document]) -> list[str]:
+        await self.aclear()
+        if not documents:
+            return []
+        return await self.aadd_documents(documents)
+
+    async def aclear(self) -> None:
+        engine = self._store._engine
+
+        async def _delete() -> None:
+            async with engine._pool.connect() as conn:
+                await conn.execute(text("DELETE FROM heimdall"))
+                await conn.commit()
+
+        await engine._run_as_async(_delete())
+
+
+@asynccontextmanager
+async def open_pgvectorstore(
+    url: str, embedding: Embeddings, logger: Logger
+) -> AsyncIterator[LCPGVectorStore]:
+
+    engine = PGEngine.from_connection_string(url)
+
+    try:
+        await engine.ainit_vectorstore_table(
+            table_name="heimdall",
+            vector_size=768,
+            metadata_columns=[Column("source", "TEXT")],
+        )
+
+        store = await PGVectorStore.create(
+            engine=engine,
+            embedding_service=embedding,
+            table_name="heimdall",
+            metadata_columns=["source"],
+            k=RETRIEVE_TOP_K,
+        )
+        yield LCPGVectorStore(store=store, logger=logger)
+
+    finally:
+        await engine.close()
