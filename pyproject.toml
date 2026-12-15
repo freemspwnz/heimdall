@@ -65,6 +65,7 @@ asyncio_mode = "auto"
 testpaths = ["tests", "evals"]
 markers = ["live: real LLM evals (not in default CI)"]
 addopts = [
+    "--import-mode=importlib",
     "--cov=heimdall",
     "--cov-report=xml:coverage.xml",
     "--junitxml=junit.xml",

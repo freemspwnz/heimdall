@@ -5,9 +5,9 @@ from heimdall.application.exceptions import EmbeddingsUnavailable, KnowledgeUnav
 from heimdall.application.use_cases import Ingest
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
-from tests.support import memory_store
+from tests.support import PROJECT_ROOT, memory_store
 
-KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge"
+KNOWLEDGE_DIR = PROJECT_ROOT / "docs" / "knowledge"
 TUNNEL_QUERY = "Почему отвалился tunnel 3x-ui"
 
 

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from heimdall.infrastructure.agent.graph.nodes.preflight import preflight
 from heimdall.infrastructure.agent.tools.toolkit import (
     DOCKER_INSPECT,
@@ -9,9 +7,9 @@ from heimdall.infrastructure.agent.tools.toolkit import (
     VM_QUERY,
 )
 from langchain_core.messages import AIMessage
-from tests.support import RecordingLogger, SilentLogger
+from tests.support import PROJECT_ROOT, RecordingLogger, SilentLogger
 
-RUNBOOKS_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge" / "runbooks"
+RUNBOOKS_DIR = PROJECT_ROOT / "docs" / "knowledge" / "runbooks"
 
 
 class _NamedTool:

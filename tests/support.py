@@ -1,5 +1,6 @@
 import itertools
 import json
+from pathlib import Path
 from typing import Self
 
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
@@ -17,6 +18,7 @@ from heimdall.infrastructure.agent.tools.results import (
 from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _ids = itertools.count()
 
 
