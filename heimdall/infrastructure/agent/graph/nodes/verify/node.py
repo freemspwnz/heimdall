@@ -1,9 +1,8 @@
-from dataclasses import asdict
-
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from ....tools import DOCKER_INSPECT, Docker
+from ....tools import Docker
+from ....tools.results import DockerInspectResult, DockerLogsResult, ToolResult
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report, _text
 from ..context import context
@@ -18,20 +17,19 @@ class verify:
     async def __call__(self, state: GraphState) -> StateUpdate:
         action = state.get("proposed_action") or {}
         target = _text(action.get("target"))
-        history = list(state.get("observations") or [])
 
-        post: list[dict[str, object]] = []
+        user = context(state, "verify")
+        post: list[ToolResult] = []
         if target:
-            post.append(asdict(await self._docker.inspect(target)))
-            post.append(asdict(await self._docker.logs(target)))
-
-        before = self._last_inspect(history, target) if target else None
-        prompt_obs = ([before] if before else []) + post
+            insp = await self._docker.inspect(target)
+            logs = await self._docker.logs(target)
+            post = [insp, logs]
+            user = f"{user}\n\nПроверка после действия:\n{self._post_block(insp, logs)}"
 
         response = await self._chat.ainvoke(
             [
                 SystemMessage(content=VERIFY_SYSTEM),
-                HumanMessage(content=context(state, "verify", prompt_obs)),
+                HumanMessage(content=user),
             ],
             config={"tags": ["verify"], "metadata": {"node": "verify"}},
         )
@@ -41,19 +39,17 @@ class verify:
             else str(response.content or "")
         )
         report = _text(content) or _text(state.get("report"))
-        merged = history + post
-        return {
-            "observations": merged,
-            "report": _final_report(state, report, merged),
-        }
+        return {"report": _final_report(state, report, post=post)}
+
+    def _post_block(self, insp: DockerInspectResult, logs: DockerLogsResult) -> str:
+        return "\n\n".join(
+            [
+                self._format_result("docker_inspect", insp),
+                self._format_result("docker_logs", logs),
+            ]
+        )
 
     @staticmethod
-    def _last_inspect(
-        observations: list[dict[str, object]], target: str
-    ) -> dict[str, object] | None:
-        found: dict[str, object] | None = None
-        for item in observations:
-            if item.get("tool") == DOCKER_INSPECT and item.get("target") == target:
-                if item.get("ok") is True:
-                    found = item
-        return found
+    def _format_result(tool: str, result: ToolResult) -> str:
+        status = "ок" if result.ok else f"ошибка: {result.error or 'unknown'}"
+        return f"[{tool}] {status}\n{result.for_model()}"

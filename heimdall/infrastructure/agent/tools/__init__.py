@@ -1,14 +1,14 @@
-from .dispatcher import Tools
 from .docker import Docker
 from .loki import Loki
-from .registry import DOCKER_INSPECT, build_read_tools
+from .results import ToolResult
+from .toolkit import DOCKER_INSPECT, ReadToolkit
 from .victoriametrics import VictoriaMetrics
 
 __all__ = [
     "DOCKER_INSPECT",
     "Docker",
     "Loki",
-    "Tools",
+    "ReadToolkit",
+    "ToolResult",
     "VictoriaMetrics",
-    "build_read_tools",
 ]

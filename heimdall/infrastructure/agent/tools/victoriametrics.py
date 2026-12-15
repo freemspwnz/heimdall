@@ -1,41 +1,86 @@
 import json
 
-from heimdall.application.exceptions import HttpError
-from heimdall.application.protocols import HttpClient
-from heimdall.domain.models import Observation
+from heimdall.application.protocols import HttpClient, Logger
 
-from .utils import fail, ok, timeout, truncate_payload
-
-_SOURCE = "victoriametrics"
-_QUERY_PATH = "/api/v1/query"
-_EMPTY_PAYLOAD = "no data"
+from .results import MetricsQueryResult
+from .utils import guard, http_fail, timeout, truncate_payload
 
 
 class VictoriaMetrics:
-    def __init__(self, base_url: str, http: HttpClient) -> None:
+    _QUERY_PATH = "/api/v1/query"
+
+    def __init__(self, base_url: str, http: HttpClient, logger: Logger) -> None:
         self._base_url = base_url.rstrip("/")
         self._http = http
+        self._logger = logger.bind(module=self.__class__.__name__)
 
-    async def query(self, metricsql: str) -> Observation:
-        url = f"{self._base_url}{_QUERY_PATH}"
-        params: dict[str, str] = {"query": metricsql}
-        try:
+    async def query(self, query: str = "", job: str = "") -> MetricsQueryResult:
+        metricsql = self._build_metricsql(query, job)
+        if metricsql is None:
+            return MetricsQueryResult(
+                ok=False,
+                query="",
+                job=job,
+                error="нужен query и/или job",
+            )
+
+        async def _run() -> MetricsQueryResult:
+            url = f"{self._base_url}{self._QUERY_PATH}"
+            params = {"query": metricsql}
             async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
-                    return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
+                    return http_fail(
+                        MetricsQueryResult,
+                        resp.status,
+                        text,
+                        query=metricsql,
+                        job=job,
+                    )
                 try:
                     parsed: object = json.loads(text)
                 except json.JSONDecodeError as exc:
-                    return fail(_SOURCE, str(exc))
+                    return MetricsQueryResult(
+                        ok=False,
+                        query=metricsql,
+                        job=job,
+                        error=str(exc),
+                    )
                 lines = self._flatten_vector(parsed)
                 if not lines:
-                    return ok(_SOURCE, _EMPTY_PAYLOAD)
-                return ok(_SOURCE, truncate_payload("\n".join(lines)))
-        except TimeoutError as exc:
-            return fail(_SOURCE, str(exc) or "timeout")
-        except HttpError as exc:
-            return fail(_SOURCE, str(exc))
+                    return MetricsQueryResult(
+                        ok=True,
+                        query=metricsql,
+                        job=job,
+                        summary="no data",
+                        series="",
+                    )
+                series = truncate_payload("\n".join(lines))
+                return MetricsQueryResult(
+                    ok=True,
+                    query=metricsql,
+                    job=job,
+                    summary=f"{len(lines)} series",
+                    series=series,
+                )
+
+        return await guard(MetricsQueryResult, _run)
+
+    @staticmethod
+    def _build_metricsql(query: str, job: str) -> str | None:
+        q = query.strip()
+        j = job.strip()
+        if not q and not j:
+            return None
+        if not j:
+            return q
+        safe = j.replace("\\", "\\\\").replace('"', '\\"')
+        job_label = f'job="{safe}"'
+        if not q:
+            return f"{{{job_label}}}"
+        if "{" in q:
+            return q  # job игнорируем, если уже есть селектор
+        return f"{q}{{{job_label}}}"
 
     @staticmethod
     def _format_metric(metric: object) -> str:

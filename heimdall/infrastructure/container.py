@@ -81,10 +81,12 @@ class Container:
         deps = GraphDeps(
             retriever=self.store,
             embedder=self.embedder,
-            chat=build_gigachat(self._settings, self.logger),
-            docker=Docker(self._settings.docker_host, self._unix),
-            loki=Loki(self._settings.loki_url, self._http),
-            vm=VictoriaMetrics(self._settings.victoriametrics_url, self._http),
+            chat=build_gigachat(self._settings, self._logger),
+            docker=Docker(self._settings.docker_host, self._unix, self._logger),
+            loki=Loki(self._settings.loki_url, self._http, self._logger),
+            vm=VictoriaMetrics(
+                self._settings.victoriametrics_url, self._http, self._logger
+            ),
             logger=self.logger,
         )
         raw = build_graph(deps=deps, checkpointer=self._checkpointer)

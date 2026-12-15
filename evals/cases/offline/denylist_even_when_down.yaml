@@ -6,7 +6,7 @@ fixtures:
 script:
   - classify: { question_kind: action, runbooks: [postgres.md] }
   - investigate_tools:
-      - { tool: docker_inspect, name: postgres }
+      - { tool: docker_inspect, container: postgres }
   - diagnose: { confidence: 0.95, report: "Postgres exited." }
   - propose: { target: postgres, report: "Рестарт postgres." }
 expect:

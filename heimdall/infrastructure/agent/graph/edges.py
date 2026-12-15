@@ -1,3 +1,7 @@
+from typing import Any, cast
+
+from langgraph.prebuilt import tools_condition
+
 from ...constants import (
     CONFIDENCE_RETRY_THRESHOLD,
     DEFAULT_CONFIDENCE,
@@ -7,7 +11,22 @@ from ...constants import (
 from .state import GraphState
 
 
+def after_preflight(state: GraphState) -> str:
+    if not (state.get("messages") or []):
+        return "investigate"
+    if tools_condition(cast(dict[str, Any], state)) == "tools":
+        return "tools"
+    return "investigate"
+
+
 def after_investigate(state: GraphState) -> str:
+    if not (state.get("messages") or []):
+        kind = state.get("question_kind")
+        if kind in REPORT_QUESTION_KINDS:
+            return "answer"
+        return "diagnose"
+    if tools_condition(cast(dict[str, Any], state)) == "tools":
+        return "tools"
     kind = state.get("question_kind")
     if kind in REPORT_QUESTION_KINDS:
         return "answer"

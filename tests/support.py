@@ -5,10 +5,149 @@ from typing import Self
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.agent.stores import LCInMemoryVectorStore
+from heimdall.infrastructure.agent.tools.results import (
+    ContainerInfo,
+    DockerInspectResult,
+    DockerLogsResult,
+    DockerPsResult,
+    DockerRestartResult,
+    LokiQueryResult,
+    MetricsQueryResult,
+)
 from langchain_core.embeddings import Embeddings
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 _ids = itertools.count()
+
+
+class FakeDocker:
+    def __init__(
+        self,
+        *,
+        status: str = "running",
+        health: str | None = "unhealthy",
+        logs_payload: str = "FATAL: sorry, too many clients already",
+        ps_payload: str = "postgres running Up 6 days (unhealthy)",
+        restart_error: str | None = None,
+    ) -> None:
+        self._status = status
+        self._health = health
+        self._logs_payload = logs_payload
+        self._ps_payload = ps_payload
+        self._restart_error = restart_error
+        self.ps_calls = 0
+        self.inspect_calls: list[str] = []
+        self.logs_calls: list[str] = []
+        self.restart_calls: list[str] = []
+
+    async def ps(self) -> DockerPsResult:
+        self.ps_calls += 1
+        return DockerPsResult(
+            ok=True,
+            summary=self._ps_payload,
+            containers=[
+                ContainerInfo(
+                    container="postgres",
+                    status="running",
+                    health="unhealthy",
+                )
+            ],
+        )
+
+    async def inspect(self, container: str) -> DockerInspectResult:
+        self.inspect_calls.append(container)
+        return DockerInspectResult(
+            ok=True,
+            container=container,
+            status=self._status,
+            health=self._health,
+            summary=(
+                f"{container}, {self._status}"
+                + (f", health={self._health}" if self._health else "")
+            ),
+        )
+
+    async def logs(self, container: str, tail: int = 100) -> DockerLogsResult:
+        self.logs_calls.append(container)
+        return DockerLogsResult(
+            ok=True,
+            container=container,
+            tail=tail,
+            summary=f"{container}: last {tail} lines",
+            lines=self._logs_payload,
+        )
+
+    async def restart(self, container: str) -> DockerRestartResult:
+        self.restart_calls.append(container)
+        if self._restart_error is not None:
+            return DockerRestartResult(
+                ok=False,
+                container=container,
+                error=self._restart_error,
+            )
+        return DockerRestartResult(
+            ok=True,
+            container=container,
+            summary=f"{container}: restart requested",
+        )
+
+
+class FakeLoki:
+    def __init__(self, payload: str = "FATAL: sorry, too many clients already") -> None:
+        self._payload = payload
+        self.queries: list[str] = []
+
+    async def query(
+        self,
+        container: str,
+        filter: str = "",
+        since: str = "15m",
+    ) -> LokiQueryResult:
+        self.queries.append(container)
+        empty = self._payload.strip() in {"", "no streams"}
+        return LokiQueryResult(
+            ok=True,
+            container=container,
+            filter=filter,
+            since=since,
+            query=f'{{container_name="{container}"}}',
+            summary="no streams" if empty else f"{container}: lines",
+            lines="" if empty else self._payload,
+        )
+
+
+class FakeVictoriaMetrics:
+    def __init__(self, payload: str = "pg_up = 0") -> None:
+        self._payload = payload
+        self.queries: list[str] = []
+
+    async def query(self, query: str = "", job: str = "") -> MetricsQueryResult:
+        key = query or job
+        self.queries.append(key)
+        return MetricsQueryResult(
+            ok=True,
+            query=query,
+            job=job,
+            summary="1 series",
+            series=self._payload,
+        )
+
+
+def count_tool_messages(messages: list[object] | None) -> int:
+    return sum(1 for m in messages or [] if isinstance(m, ToolMessage))
+
+
+def non_preflight_tool_messages(
+    messages: list[BaseMessage] | None,
+) -> list[ToolMessage]:
+    out: list[ToolMessage] = []
+    for m in messages or []:
+        if not isinstance(m, ToolMessage):
+            continue
+        if str(m.tool_call_id or "").startswith("preflight-"):
+            continue
+        out.append(m)
+    return out
 
 
 def _formatted(message: str, args: tuple[object, ...]) -> str:
@@ -29,8 +168,8 @@ def postgres_chat() -> FakeChatModel:
         responses=[
             classify_turn(),
             *investigate_turns(
-                tool_call("docker_inspect", name="gitea"),
-                tool_call("loki_query", query='{container="postgres"}'),
+                tool_call("docker_inspect", container="gitea"),
+                tool_call("loki_query", container="postgres"),
                 tool_call("vm_query", query="pg_up"),
             ),
             diagnose_turn(0.9),
@@ -143,6 +282,9 @@ class RecordingLogger(SilentLogger):
         self.debug_lines.append(_formatted(message, args))
 
     def info(self, message: str, *args: object, **kwargs: object) -> None:
+        self.lines.append(_formatted(message, args))
+
+    def warning(self, message: str, *args: object, **kwargs: object) -> None:
         self.lines.append(_formatted(message, args))
 
     def exception(self, message: str, *args: object, **kwargs: object) -> None:

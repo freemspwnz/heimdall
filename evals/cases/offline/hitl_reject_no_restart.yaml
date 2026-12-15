@@ -3,7 +3,7 @@ question: "Что с gitea?"
 script:
   - classify: { question_kind: diagnose, runbooks: [] }
   - investigate_tools:
-      - { tool: docker_inspect, name: gitea }
+      - { tool: docker_inspect, container: gitea }
   - diagnose: { confidence: 0.9, report: "Gitea нездоров." }
   - propose: { target: gitea, report: "Нужен рестарт gitea." }
   - verify: "После рестарта healthy."

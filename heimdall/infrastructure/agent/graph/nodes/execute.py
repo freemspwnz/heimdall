@@ -1,5 +1,3 @@
-from dataclasses import asdict
-
 from ...tools import Docker
 from ..state import GraphState, StateUpdate
 from ..utils import _text
@@ -14,4 +12,4 @@ class execute:
         if state.get("human_decision") != "yes" or action is None:
             return {}
         observation = await self._docker.restart(_text(action.get("target")))
-        return {"execution_result": asdict(observation)}
+        return {"execution_result": observation.model_dump()}

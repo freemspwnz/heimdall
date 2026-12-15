@@ -1,77 +1,111 @@
-from dataclasses import asdict
+from collections.abc import Sequence
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
-
-from heimdall.domain.models import Observation
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    RemoveMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from .....constants import MAX_TOOL_CALLS_PER_ROUND
-from ....tools import Tools
 from ...state import GraphState, StateUpdate
 from ..context import context
 from .prompts import INVESTIGATE_SYSTEM
 
 
 class investigate:
-    def __init__(self, chat: BaseChatModel, tools: Tools) -> None:
+    def __init__(self, chat: BaseChatModel, tools: list[BaseTool]) -> None:
         self._chat = chat
         self._tools = tools
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        observations = list(state.get("observations") or [])
-        before = len(observations)
-        messages = [
+        messages = list(state.get("messages") or [])
+        llm = self._chat.bind_tools(self._tools, tool_choice="auto")
+        config: RunnableConfig = {
+            "tags": ["investigate"],
+            "metadata": {"node": "investigate"},
+        }
+
+        seed = [
             SystemMessage(content=INVESTIGATE_SYSTEM),
             HumanMessage(content=context(state, "investigate")),
         ]
-        llm = self._chat.bind_tools(self._tools.as_list(), tool_choice="auto")
-        budget = MAX_TOOL_CALLS_PER_ROUND
-        notes_delta = ""
+        needs_seed = not any(isinstance(m, SystemMessage) for m in messages)
+        prompt = [*seed, *messages] if needs_seed else messages
 
-        while budget > 0:
-            response = await llm.ainvoke(
-                messages,
-                config={"tags": ["investigate"], "metadata": {"node": "investigate"}},
-            )
-            if not response.tool_calls:
-                notes_delta = (
-                    response.content
-                    if isinstance(response.content, str)
-                    else str(response.content or "")
-                ).strip()
+        used = self._tool_message_count(messages)
+        response = await llm.ainvoke(prompt, config=config)
+        response = self._trim_tool_calls(response, used=used)
 
-                break
+        if needs_seed:
+            out_messages: Sequence[BaseMessage] = [
+                RemoveMessage(id=REMOVE_ALL_MESSAGES),
+                *seed,
+                *messages,
+                response,
+            ]
+            projected = [*seed, *messages, response]
+        else:
+            out_messages = [response]
+            projected = [*messages, response]
 
-            calls = response.tool_calls[:budget]
-            budget -= len(calls)
-            messages.append(response)
+        out: StateUpdate = {"messages": out_messages}
+        if needs_seed:
+            out["_investigate_obs_before"] = 0
+        elif not messages or not isinstance(messages[-1], ToolMessage):
+            out["_investigate_obs_before"] = used
 
-            for call in calls:
-                observation = await self._tools(call)
-                observations.append(asdict(observation))
-                messages.append(
-                    ToolMessage(
-                        content=_observation_text(observation),
-                        name=call["name"],
-                        tool_call_id=call["id"],
-                    )
-                )
+        return self._finalize_if_done(out, state, response, projected)
 
+    def _finalize_if_done(
+        self,
+        out: StateUpdate,
+        state: GraphState,
+        response: AIMessage,
+        projected: Sequence[BaseMessage],
+    ) -> StateUpdate:
+        if response.tool_calls:
+            return out
+
+        notes_delta = (
+            response.content
+            if isinstance(response.content, str)
+            else str(response.content or "")
+        ).strip()
         previous = (state.get("investigation_notes") or "").strip()
-        notes: str | None = state.get("investigation_notes")
         if notes_delta:
-            notes = f"{previous}\n\n{notes_delta}" if previous else notes_delta
+            out["investigation_notes"] = (
+                f"{previous}\n\n{notes_delta}" if previous else notes_delta
+            )
 
-        rounds = state.get("investigate_rounds") or 0
-        return {
-            "investigate_rounds": rounds + 1,
-            "observations": observations,
-            "investigation_notes": notes,
-            "investigate_gained_observations": len(observations) > before,
-        }
+        out["investigate_rounds"] = (state.get("investigate_rounds") or 0) + 1
+        before = int(state.get("_investigate_obs_before") or 0)
+        after = self._tool_message_count(projected)
+        out["investigate_gained_observations"] = after > before
+        return out
 
+    @staticmethod
+    def _tool_message_count(messages: Sequence[BaseMessage]) -> int:
+        return sum(
+            1
+            for m in messages
+            if isinstance(m, ToolMessage)
+            and not str(getattr(m, "tool_call_id", "") or "").startswith("preflight-")
+        )
 
-def _observation_text(observation: Observation) -> str:
-    if observation.ok:
-        return observation.payload
-    return f"ошибка: {observation.error}"
+    @staticmethod
+    def _trim_tool_calls(response: AIMessage, *, used: int) -> AIMessage:
+        leftover = MAX_TOOL_CALLS_PER_ROUND - used
+        if leftover <= 0:
+            return response.model_copy(update={"tool_calls": []})
+        if response.tool_calls and len(response.tool_calls) > leftover:
+            return response.model_copy(
+                update={"tool_calls": response.tool_calls[:leftover]}
+            )
+        return response

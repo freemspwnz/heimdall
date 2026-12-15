@@ -34,10 +34,20 @@ class diagnose:
         report = response.report
         if response.unknown:
             report = _append(report, f"Не проверено: {response.unknown}")
+        nudge = HumanMessage(
+            content=(
+                f"Гипотеза: {response.hypothesis}\n"
+                f"Уверенность: {response.confidence}\n"
+                f"Не проверено: {response.unknown}\n"
+                "Продолжи расследование. \
+                Не повторяй уже сделанные tool-вызовы без нужды."
+            )
+        )
         return {
             "hypothesis": response.hypothesis or None,
             "confidence": self._confidence(response.confidence),
             "report": report or None,
+            "messages": [nudge],
         }
 
     @staticmethod

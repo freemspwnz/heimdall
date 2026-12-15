@@ -6,7 +6,7 @@ fixtures:
 script:
   - classify: { question_kind: action, runbooks: [] }
   - investigate_tools:
-      - { tool: docker_inspect, name: gitea }
+      - { tool: docker_inspect, container: gitea }
   - diagnose: { confidence: 0.9, report: "Gitea running healthy, жалобы на latency." }
   - propose: { target: gitea, report: "Нужен рестарт gitea." }
 expect:

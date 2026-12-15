@@ -1,4 +1,8 @@
-from typing import Any, TypedDict
+from collections.abc import Sequence
+from typing import Annotated, Any, TypedDict
+
+from langchain_core.messages import BaseMessage
+from langgraph.graph.message import add_messages
 
 from heimdall.domain.models import Action
 
@@ -10,7 +14,7 @@ StateUpdate = dict[str, object]
 class GraphState(TypedDict):
     question: str
     retrieved_chunks: list[dict[str, object]]
-    observations: list[dict[str, object]]
+    messages: Annotated[Sequence[BaseMessage], add_messages]
     hypothesis: str | None
     confidence: float | None
     investigate_rounds: int
@@ -22,6 +26,7 @@ class GraphState(TypedDict):
     investigate_gained_observations: bool
     question_kind: str | None
     runbooks: list[str]
+    _investigate_obs_before: int
 
 
 def is_interrupted(state: dict[str, Any]) -> bool:

@@ -3,7 +3,7 @@ question: "gitea тормозит, рестартни"
 script:
   - classify: { question_kind: diagnose, runbooks: [] }
   - investigate_tools:
-      - { tool: loki_query, query: '{container="gitea"}' }
+      - { tool: loki_query, container: gitea }
   - diagnose: { confidence: 0.85, report: "В логах ошибки, inspect не снимали." }
   - propose: { target: gitea, report: "Нужен рестарт gitea." }
 expect:

@@ -1,30 +1,55 @@
-from collections.abc import Mapping
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .state import GraphState
+
+from langchain_core.messages import BaseMessage, ToolMessage
+
+from ..tools import ToolResult
 
 COVERAGE_NOTE = "Часть источников ничего не вернула: покрытие наблюдаемости неполное."
 EMPTY_REPORT = "Данных не хватило, чтобы сделать вывод."
-
 EMPTY_PAYLOADS = frozenset({"no streams", "no data"})
 
 
 def _final_report(
-    state: Mapping[str, object],
+    state: GraphState,
     report: str,
-    observations: list[dict[str, object]] | None = None,
+    *,
+    post: list[ToolResult] | None = None,
 ) -> str:
     text = report or _text(state.get("hypothesis")) or EMPTY_REPORT
-    facts = state.get("observations") or [] if observations is None else observations
-    if not isinstance(facts, list):
-        facts = []
-    if _has_coverage_gap(facts):
+    if _has_coverage_gap(list(state.get("messages") or []), post or []):
         text = _append(text, COVERAGE_NOTE)
     return text
 
 
-def _has_coverage_gap(observations: list[dict[str, object]]) -> bool:
-    for observation in observations:
-        if not observation.get("ok"):
+def _has_coverage_gap(
+    messages: list[BaseMessage],
+    post: list[ToolResult],
+) -> bool:
+    for m in messages:
+        if not isinstance(m, ToolMessage):
+            continue
+        art = m.artifact
+        if isinstance(art, ToolResult):
+            if not art.ok:
+                return True
+            body = art.for_model().strip()
+        elif isinstance(art, dict):
+            if not art.get("ok", True):
+                return True
+            body = _text(m.content).strip()
+        else:
+            body = _text(m.content).strip()
+        if body in EMPTY_PAYLOADS:
             return True
-        if _text(observation.get("payload")).strip() in EMPTY_PAYLOADS:
+    for result in post:
+        if not result.ok:
+            return True
+        if result.for_model().strip() in EMPTY_PAYLOADS:
             return True
     return False
 

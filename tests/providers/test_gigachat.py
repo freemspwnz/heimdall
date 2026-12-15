@@ -37,7 +37,7 @@ def _tool(name: str) -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_fake_chat_model_pops_tool_calls_then_content() -> None:
-    inspect = tool_call("docker_inspect", name="postgres")
+    inspect = tool_call("docker_inspect", container="postgres")
     tools = [_tool("docker_inspect")]
     model = FakeChatModel(
         responses=[

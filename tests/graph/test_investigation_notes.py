@@ -4,17 +4,15 @@ from heimdall.infrastructure.agent.graph.nodes.context import context
 from heimdall.infrastructure.agent.graph.nodes.investigate import investigate
 from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.llms import FakeChatModel
-from heimdall.infrastructure.agent.tools import Tools
-from langchain_core.messages import AIMessage
-from tests.graph.test_graph import FakeDocker, FakeLoki, FakeVictoriaMetrics
-from tests.support import SilentLogger, tool_call
+from langchain_core.messages import AIMessage, ToolMessage
+from tests.support import tool_call
 
 
 def _base_state(**overrides: object) -> GraphState:
     state: GraphState = {
         "question": "какие сервисы видишь?",
         "retrieved_chunks": [],
-        "observations": [],
+        "messages": [],
         "hypothesis": None,
         "confidence": None,
         "investigate_rounds": 0,
@@ -25,13 +23,11 @@ def _base_state(**overrides: object) -> GraphState:
         "investigation_notes": None,
         "investigate_gained_observations": False,
         "question_kind": None,
+        "runbooks": [],
+        "_investigate_obs_before": 0,
     }
     state.update(overrides)  # type: ignore[typeddict-item]
     return state
-
-
-def _tools() -> Tools:
-    return Tools(FakeDocker(), FakeLoki(), FakeVictoriaMetrics(), SilentLogger())
 
 
 @pytest.mark.asyncio
@@ -39,34 +35,39 @@ async def test_investigate_saves_final_text_without_tools() -> None:
     chat = FakeChatModel(
         responses=[AIMessage(content="Вижу сервисы в метриках и логах.")]
     )
-    node = investigate(chat, _tools())
+    node = investigate(chat, [])
     update = await node(_base_state())
     assert update["investigation_notes"] == "Вижу сервисы в метриках и логах."
     assert update["investigate_gained_observations"] is False
     assert update["investigate_rounds"] == 1
-    assert update["observations"] == []
 
 
 @pytest.mark.asyncio
-async def test_investigate_marks_gained_when_tool_adds_observation() -> None:
+async def test_investigate_marks_gained_when_tool_messages_exist() -> None:
     call = tool_call("docker_ps")
-    chat = FakeChatModel(
-        responses=[
-            AIMessage(content="", tool_calls=[call]),
-            AIMessage(content="Список контейнеров снят."),
-        ]
+    chat = FakeChatModel(responses=[AIMessage(content="Список контейнеров снят.")])
+    node = investigate(chat, [])
+    update = await node(
+        _base_state(
+            messages=[
+                AIMessage(content="", tool_calls=[call]),
+                ToolMessage(
+                    content="ok",
+                    tool_call_id=call["id"],
+                    name="docker_ps",
+                ),
+            ],
+            _investigate_obs_before=0,
+        )
     )
-    node = investigate(chat, _tools())
-    update = await node(_base_state())
     assert update["investigate_gained_observations"] is True
     assert update["investigation_notes"] == "Список контейнеров снят."
-    assert len(update["observations"]) == 1  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio
 async def test_investigate_appends_notes_across_rounds() -> None:
     chat = FakeChatModel(responses=[AIMessage(content="Второй проход.")])
-    node = investigate(chat, _tools())
+    node = investigate(chat, [])
     update = await node(
         _base_state(investigation_notes="Первый проход.", investigate_rounds=1)
     )
@@ -76,9 +77,9 @@ async def test_investigate_appends_notes_across_rounds() -> None:
 @pytest.mark.asyncio
 async def test_investigate_keeps_notes_when_final_content_empty() -> None:
     chat = FakeChatModel(responses=[AIMessage(content="")])
-    node = investigate(chat, _tools())
+    node = investigate(chat, [])
     update = await node(_base_state(investigation_notes="Уже было."))
-    assert update["investigation_notes"] == "Уже было."
+    assert "investigation_notes" not in update
     assert update["investigate_gained_observations"] is False
 
 

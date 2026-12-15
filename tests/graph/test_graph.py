@@ -1,25 +1,28 @@
-import itertools
 from pathlib import Path
 from typing import Any
 
 import pytest
-from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from langchain_core.documents import Document
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 from pydantic import ValidationError
 from tests.support import (
+    FakeDocker,
+    FakeLoki,
+    FakeVictoriaMetrics,
     SilentLogger,
     answer_turn,
     classify_turn,
+    count_tool_messages,
     diagnose_turn,
     investigate_turns,
     memory_store,
+    non_preflight_tool_messages,
     postgres_chat,
     propose_turn,
     text_turn,
@@ -29,70 +32,6 @@ from tests.support import (
 POSTGRES_QUESTION = "Что с postgres?"
 TRAEFIK_QUESTION = "Почему не открывается сервис за traefik?"
 LOKI_QUESTION = "Почему в логах ничего нет?"
-
-_ids = itertools.count()
-
-
-class FakeDocker:
-    def __init__(
-        self,
-        *,
-        inspect_payload: str = '{"State": {"Health": {"Status": "unhealthy"}}}',
-        logs_payload: str = "FATAL: sorry, too many clients already",
-        ps_payload: str = "postgres running Up 6 days (unhealthy)",
-        restart_error: str | None = None,
-    ) -> None:
-        self._inspect_payload = inspect_payload
-        self._logs_payload = logs_payload
-        self._ps_payload = ps_payload
-        self._restart_error = restart_error
-        self.ps_calls = 0
-        self.inspect_calls: list[str] = []
-        self.logs_calls: list[str] = []
-        self.restart_calls: list[str] = []
-
-    async def ps(self) -> Observation:
-        self.ps_calls += 1
-        return Observation(source="docker", ok=True, payload=self._ps_payload)
-
-    async def inspect(self, name: str) -> Observation:
-        self.inspect_calls.append(name)
-        return Observation(source="docker", ok=True, payload=self._inspect_payload)
-
-    async def logs(self, name: str, tail: int = 100) -> Observation:
-        self.logs_calls.append(name)
-        return Observation(source="docker", ok=True, payload=self._logs_payload)
-
-    async def restart(self, name: str) -> Observation:
-        self.restart_calls.append(name)
-        if self._restart_error is not None:
-            return Observation(
-                source="docker",
-                ok=False,
-                payload="",
-                error=self._restart_error,
-            )
-        return Observation(source="docker", ok=True, payload="")
-
-
-class FakeLoki:
-    def __init__(self, payload: str = "FATAL: sorry, too many clients already") -> None:
-        self._payload = payload
-        self.queries: list[str] = []
-
-    async def query(self, logql: str, since: str = "15m") -> Observation:
-        self.queries.append(logql)
-        return Observation(source="loki", ok=True, payload=self._payload)
-
-
-class FakeVictoriaMetrics:
-    def __init__(self, payload: str = "pg_up = 0") -> None:
-        self._payload = payload
-        self.queries: list[str] = []
-
-    async def query(self, metricsql: str) -> Observation:
-        self.queries.append(metricsql)
-        return Observation(source="victoriametrics", ok=True, payload=self._payload)
 
 
 async def make_graph(
@@ -254,7 +193,7 @@ async def test_empty_loki_finishes_with_coverage_note() -> None:
     chat = FakeChatModel(
         [
             classify_turn(),
-            *investigate_turns(tool_call("loki_query", query='{container="jellyfin"}')),
+            *investigate_turns(tool_call("loki_query", container="jellyfin")),
             diagnose_turn(0.8),
             propose_turn(None, report="Логов за окно нет."),
         ]
@@ -381,7 +320,7 @@ async def test_investigate_never_offers_the_restart_tool() -> None:
 
 @pytest.mark.asyncio
 async def test_investigate_history_keeps_assistant_tool_calls_before_results() -> None:
-    inspect = tool_call("docker_inspect", name="postgres")
+    inspect = tool_call("docker_inspect", container="postgres")
     chat = FakeChatModel(
         [
             classify_turn(),
@@ -426,11 +365,12 @@ async def test_investigate_executes_at_most_four_tools_in_one_turn() -> None:
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
                     tool_call("docker_ps"),
-                    tool_call("docker_logs", name="postgres"),
-                    tool_call("loki_query", query='{container="postgres"}'),
+                    tool_call("docker_logs", container="postgres"),
+                    tool_call("loki_query", container="postgres"),
                     tool_call("vm_query", query="pg_up"),
                 ],
             ),
+            text_turn("Факты собраны."),
             diagnose_turn(0.8),
             propose_turn(None, report="Нужна ручная проверка."),
         ]
@@ -439,7 +379,7 @@ async def test_investigate_executes_at_most_four_tools_in_one_turn() -> None:
 
     final = await graph.ainvoke({"question": POSTGRES_QUESTION}, config("tool-budget"))
 
-    assert len(final["observations"]) == 4
+    assert count_tool_messages(list(final.get("messages") or [])) == 4
     assert docker.ps_calls == 3
     assert docker.logs_calls == ["postgres"]
     assert loki.queries == []
@@ -464,11 +404,12 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
             AIMessage(
                 content="",
                 tool_calls=[
-                    tool_call("loki_query", query='{container="postgres"}'),
-                    tool_call("loki_query", query='{container="traefik"}'),
-                    tool_call("loki_query", query='{container="whoami"}'),
+                    tool_call("loki_query", container="postgres"),
+                    tool_call("loki_query", container="traefik"),
+                    tool_call("loki_query", container="whoami"),
                 ],
             ),
+            text_turn("Факты собраны."),
             diagnose_turn(0.8),
             propose_turn(None, report="Нужна ручная проверка."),
         ]
@@ -482,9 +423,9 @@ async def test_investigate_spends_its_tool_budget_across_rounds() -> None:
 
     final = await graph.ainvoke({"question": POSTGRES_QUESTION}, config("budget-split"))
 
-    assert len(final["observations"]) == 4
+    assert count_tool_messages(list(final.get("messages") or [])) == 4
     assert docker.ps_calls == 3
-    assert loki.queries == ['{container="postgres"}']
+    assert loki.queries == ["postgres"]
     assert final["confidence"] == 0.8
 
 
@@ -494,7 +435,7 @@ async def test_forbidden_restart_is_dropped() -> None:
     chat = FakeChatModel(
         responses=[
             classify_turn(),
-            *investigate_turns(tool_call("docker_logs", name="traefik")),
+            *investigate_turns(tool_call("docker_logs", container="traefik")),
             diagnose_turn(0.8),
             propose_turn("postgres", report="Бэкенд отдаёт 502."),
         ]
@@ -520,8 +461,8 @@ async def test_traefik_backend_restart_is_proposed_for_gitea() -> None:
         responses=[
             classify_turn(),
             *investigate_turns(
-                tool_call("docker_logs", name="traefik"),
-                tool_call("docker_inspect", name="gitea"),
+                tool_call("docker_logs", container="traefik"),
+                tool_call("docker_inspect", container="gitea"),
             ),
             diagnose_turn(0.8),
             propose_turn("gitea"),
@@ -551,8 +492,8 @@ async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
         responses=[
             classify_turn(),
             *investigate_turns(
-                tool_call("docker_inspect", name="postgres"),
-                tool_call("loki_query", query='{container="postgres"}'),
+                tool_call("docker_inspect", container="postgres"),
+                tool_call("loki_query", container="postgres"),
             ),
             diagnose_turn(0.8),
             propose_turn(None, report="Диагноз без runbook."),
@@ -571,7 +512,7 @@ async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
     )
 
     assert final["retrieved_chunks"] == []
-    assert len(final["observations"]) == 2
+    assert len(non_preflight_tool_messages(list(final.get("messages") or []))) == 2
     assert final["report"]
 
 
@@ -590,8 +531,8 @@ async def test_graph_loads_named_runbook_without_embeddings(
         responses=[
             classify_turn("diagnose", "postgres.md"),
             *investigate_turns(
-                tool_call("docker_inspect", name="postgres"),
-                tool_call("loki_query", query='{container="postgres"}'),
+                tool_call("docker_inspect", container="postgres"),
+                tool_call("loki_query", container="postgres"),
             ),
             diagnose_turn(0.8),
             propose_turn(None, report="Диагноз по ранбуку."),
@@ -624,7 +565,7 @@ async def test_preflight_runs_disk_fence_before_investigate(
     body = (
         "Проверить состояние контейнера.\n"
         "```heimdall-calls\n"
-        "docker_inspect name=postgres\n"
+        "docker_inspect container=postgres\n"
         "```\n"
         "Сопоставить результат с симптомами."
     )
@@ -655,19 +596,23 @@ async def test_preflight_runs_disk_fence_before_investigate(
     )
 
     assert docker.inspect_calls == ["postgres"]
-    assert len(final["observations"]) == 1
-    assert final["observations"][0]["tool"] == "docker_inspect"
+    tool_msgs = [m for m in (final.get("messages") or []) if isinstance(m, ToolMessage)]
+    assert len(tool_msgs) == 1
+    assert tool_msgs[0].name == "docker_inspect"
     assert final["investigate_gained_observations"] is False
     assert len(chat.calls) == 4
     investigate_messages = chat.calls[1]["messages"]
     assert isinstance(investigate_messages, list)
     content = investigate_messages[1].content
     assert "```heimdall-calls" not in content
-    assert "docker_inspect" in content
-    assert "target=postgres" in content
-    # investigate packs observations in index mode (no raw payloads)
-    assert "unhealthy" not in content
-    assert "unhealthy" in final["observations"][0]["payload"]
+    assert any(
+        isinstance(m, ToolMessage) and m.name == "docker_inspect"
+        for m in investigate_messages
+    )
+    art = tool_msgs[0].artifact
+    assert getattr(art, "health", None) == "unhealthy" or (
+        isinstance(art, dict) and art.get("health") == "unhealthy"
+    )
 
 
 @pytest.mark.asyncio
@@ -676,7 +621,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "demo.md").write_text(
-        "```heimdall-calls\ndocker_inspect name=postgres\n```",
+        "```heimdall-calls\ndocker_inspect container=postgres\n```",
         encoding="utf-8",
     )
     monkeypatch.setattr(
@@ -709,7 +654,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
     assert final["investigate_rounds"] == 2
     assert docker.inspect_calls == ["postgres"]
     assert docker.ps_calls == 1
-    assert len(final["observations"]) == 2
+    assert count_tool_messages(list(final.get("messages") or [])) == 2
 
 
 @pytest.mark.asyncio

@@ -1,21 +1,22 @@
-from dataclasses import asdict
+from langchain_core.messages import AIMessage, ToolCall
+from langchain_core.tools import BaseToolkit
 
 from heimdall.application.protocols import Logger
-from heimdall.domain.models import Observation
 
-from ...tools import Tools
 from ..state import GraphState, StateUpdate
 
 
 class preflight:
-    def __init__(self, tools: Tools, logger: Logger) -> None:
-        self._tools = tools
+    def __init__(self, toolkit: BaseToolkit, logger: Logger) -> None:
         self._logger = logger
+        self._allowed_tools: frozenset[str] = frozenset(
+            t.name for t in toolkit.get_tools()
+        )
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        observations = list(state.get("observations") or [])
         chunks_out: list[dict[str, object]] = []
-        call_n = 0
+        planned: list[ToolCall] = []
+
         for chunk in state.get("retrieved_chunks") or []:
             if not isinstance(chunk, dict):
                 continue
@@ -23,61 +24,40 @@ class preflight:
             if not isinstance(text, str) or chunk.get("from_disk") is not True:
                 chunks_out.append(dict(chunk))
                 continue
+
             stripped, jobs = self._scan_fences(text)
             chunks_out.append({**chunk, "text": stripped})
+
             for kind, body_lines in jobs:
-                if kind == "unclosed":
-                    observations.append(
-                        asdict(
-                            Observation(
-                                source="heimdall-calls",
-                                ok=False,
-                                payload="",
-                                error="bad heimdall-calls fence: unclosed",
-                            )
-                        )
-                    )
-                    continue
-                if body_lines is None:
+                if kind == "unclosed" or body_lines is None:
+                    self._logger.warning("bad heimdall-calls fence in chunk")
                     continue
                 for line in body_lines:
                     parsed = self._parse_call_line(line)
                     if parsed is None:
-                        observations.append(
-                            asdict(
-                                Observation(
-                                    source="heimdall-calls",
-                                    ok=False,
-                                    payload="",
-                                    error=f"bad heimdall-calls line: {line}",
-                                )
-                            )
-                        )
+                        self._logger.warning("bad heimdall-calls line: {}", line)
                         continue
                     name, arguments = parsed
-                    call_n += 1
-                    call_arguments: dict[str, object] = {
-                        key: value for key, value in arguments.items()
-                    }
-                    try:
-                        obs = await self._tools(
-                            {
-                                "name": name,
-                                "args": call_arguments,
-                                "id": f"preflight-{call_n}",
-                            }
-                        )
-                    except Exception as exc:
-                        self._logger.exception("preflight tool failed")
-                        obs = Observation(
-                            source=name,
-                            ok=False,
-                            payload="",
-                            error=str(exc),
-                            tool=name,
-                        )
-                    observations.append(asdict(obs))
-        return {"retrieved_chunks": chunks_out, "observations": observations}
+                    if name not in self._allowed_tools:
+                        self._logger.warning("unknown preflight tool: {}", name)
+                        continue
+                    planned.append(
+                        {
+                            "name": name,
+                            "args": dict(arguments),
+                            "id": f"preflight-{len(planned) + 1}",
+                            "type": "tool_call",
+                        }
+                    )
+
+        update: StateUpdate = {"retrieved_chunks": chunks_out}
+        if planned:
+            update["messages"] = [self._preflight_ai(planned)]
+        return update
+
+    @staticmethod
+    def _preflight_ai(calls: list[ToolCall]) -> AIMessage:
+        return AIMessage(content="", tool_calls=calls)
 
     @staticmethod
     def _scan_fences(

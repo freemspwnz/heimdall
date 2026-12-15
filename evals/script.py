@@ -35,12 +35,22 @@ def script_to_turns(script: list[dict[str, Any]]) -> list[AIMessage]:
             continue
 
         if kind == "investigate_tools":
-            calls = [
-                tool_call(
-                    str(item["tool"]), **{k: v for k, v in item.items() if k != "tool"}
-                )
-                for item in (payload or [])
-            ]
+            calls = []
+            for item in payload or []:
+                tool = str(item["tool"])
+                args = {k: v for k, v in item.items() if k != "tool"}
+                # # Compat with older cases: name -> container
+                if "name" in args and "container" not in args:
+                    args["container"] = args.pop("name")
+                if tool == "loki_query" and "query" in args and "container" not in args:
+                    query = str(args.pop("query"))
+                    # '{container="x"}' / '{container_name="x"}'
+                    marker = '="'
+                    if marker in query:
+                        args["container"] = query.split(marker, 1)[1].split('"', 1)[0]
+                    else:
+                        args["query"] = query
+                calls.append(tool_call(tool, **args))
             turns.append(AIMessage(content="", tool_calls=calls))
             turns.append(text_turn("Факты собраны."))
             continue

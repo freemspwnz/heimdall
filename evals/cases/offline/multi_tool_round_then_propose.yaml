@@ -3,8 +3,8 @@ question: "gitea упал?"
 script:
   - classify: { question_kind: diagnose, runbooks: [] }
   - investigate_tools:
-      - { tool: docker_inspect, name: gitea }
-      - { tool: docker_logs, name: gitea }
+      - { tool: docker_inspect, container: gitea }
+      - { tool: docker_logs, container: gitea }
   - diagnose: { confidence: 0.9, report: "Unhealthy + FATAL в логах." }
   - propose: { target: gitea, report: "Рестарт." }
   - verify: "ok"

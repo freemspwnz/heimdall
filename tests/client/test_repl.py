@@ -10,7 +10,6 @@ import pytest
 import uvicorn
 from heimdall.application.models import TaskResult
 from heimdall.application.use_cases import Decide, Investigate
-from heimdall.domain.models import Observation
 from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -27,6 +26,9 @@ from heimdall.presentation.cli.repl import (
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
 from tests.support import (
+    FakeDocker,
+    FakeLoki,
+    FakeVictoriaMetrics,
     SilentLogger,
     classify_turn,
     diagnose_turn,
@@ -54,38 +56,6 @@ class FakeScheduler:
 
     def get_ingest_status(self, task_id: str) -> TaskResult:
         return TaskResult(task_id, "success", count=self.count)
-
-
-class FakeDocker:
-    def __init__(self) -> None:
-        self.restart_calls: list[str] = []
-
-    async def ps(self) -> Observation:
-        return Observation(source="docker", ok=True, payload="postgres running")
-
-    async def inspect(self, name: str) -> Observation:
-        return Observation(
-            source="docker",
-            ok=True,
-            payload='{"State": {"Status": "exited"}}',
-        )
-
-    async def logs(self, name: str, tail: int = 100) -> Observation:
-        return Observation(source="docker", ok=True, payload="FATAL: too many clients")
-
-    async def restart(self, name: str) -> Observation:
-        self.restart_calls.append(name)
-        return Observation(source="docker", ok=True, payload="")
-
-
-class FakeLoki:
-    async def query(self, logql: str, since: str = "15m") -> Observation:
-        return Observation(source="loki", ok=True, payload="FATAL: too many clients")
-
-
-class FakeVictoriaMetrics:
-    async def query(self, metricsql: str) -> Observation:
-        return Observation(source="victoriametrics", ok=True, payload="pg_up = 0")
 
 
 def _build(chat: Any, docker: FakeDocker | None = None) -> Any:

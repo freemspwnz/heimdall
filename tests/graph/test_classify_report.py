@@ -11,7 +11,7 @@ from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.graph.utils import COVERAGE_NOTE
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from tests.support import RecordingLogger, SilentLogger
 
 
@@ -23,7 +23,7 @@ def _base_state(**overrides: object) -> GraphState:
     state: GraphState = {
         "question": "какие сервисы видишь?",
         "retrieved_chunks": [],
-        "observations": [],
+        "messages": [],
         "hypothesis": None,
         "confidence": None,
         "investigate_rounds": 0,
@@ -34,6 +34,8 @@ def _base_state(**overrides: object) -> GraphState:
         "investigation_notes": None,
         "investigate_gained_observations": False,
         "question_kind": None,
+        "runbooks": [],
+        "_investigate_obs_before": 0,
     }
     state.update(overrides)  # type: ignore[typeddict-item]
     return state
@@ -167,17 +169,13 @@ async def test_answer_empty_report_uses_final_report_fallback() -> None:
     node = answer(chat)
     update = await node(
         _base_state(
-            observations=[
-                {
-                    "source": "loki",
-                    "ok": True,
-                    "payload": "no streams",
-                    "error": "",
-                    "tool": "loki_query",
-                    "target": "",
-                    "since": "15m",
-                    "query": '{container="x"}',
-                }
+            messages=[
+                ToolMessage(
+                    content="no streams",
+                    tool_call_id="t1",
+                    name="loki_query",
+                    artifact={"ok": True, "summary": "no streams", "error": None},
+                )
             ]
         )
     )

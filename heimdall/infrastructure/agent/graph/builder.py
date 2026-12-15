@@ -7,11 +7,18 @@ from langchain_core.vectorstores import VectorStore
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.prebuilt import ToolNode
 
 from heimdall.application.protocols import Logger
 
-from ..tools import Docker, Loki, Tools, VictoriaMetrics
-from .edges import after_confirm, after_diagnose, after_investigate, after_propose
+from ..tools import Docker, Loki, ReadToolkit, VictoriaMetrics
+from .edges import (
+    after_confirm,
+    after_diagnose,
+    after_investigate,
+    after_preflight,
+    after_propose,
+)
 from .nodes import (
     answer,
     classify,
@@ -43,14 +50,15 @@ def build_graph(
     deps: GraphDeps,
     checkpointer: BaseCheckpointSaver[Any],
 ) -> CompiledStateGraph[GraphState, Any, GraphState, GraphState]:
-    tools = Tools(deps.docker, deps.loki, deps.vm, deps.logger)
+    toolkit = ReadToolkit(deps.docker, deps.loki, deps.vm)
 
     graph: StateGraph[GraphState, Any, GraphState, GraphState] = StateGraph(GraphState)
 
     graph.add_node("classify", classify(deps.chat, deps.embedder, deps.logger))
     graph.add_node("retrieve", retrieve(deps.retriever, deps.logger))
-    graph.add_node("preflight", preflight(tools, deps.logger))
-    graph.add_node("investigate", investigate(deps.chat, tools))
+    graph.add_node("preflight", preflight(toolkit, deps.logger))
+    graph.add_node("investigate", investigate(deps.chat, toolkit.get_tools()))
+    graph.add_node("tools", ToolNode(toolkit.get_tools()))
     graph.add_node("answer", answer(deps.chat))
     graph.add_node("diagnose", diagnose(deps.chat, deps.embedder))
     graph.add_node("propose", propose(deps.chat, deps.embedder))
@@ -61,13 +69,19 @@ def build_graph(
     graph.add_edge(START, "classify")
     graph.add_edge("classify", "retrieve")
     graph.add_edge("retrieve", "preflight")
-    graph.add_edge("preflight", "investigate")
+    graph.add_edge("tools", "investigate")
+    graph.add_edge("answer", END)
+
+    graph.add_conditional_edges(
+        "preflight",
+        after_preflight,
+        {"tools": "tools", "investigate": "investigate"},
+    )
     graph.add_conditional_edges(
         "investigate",
         after_investigate,
-        {"answer": "answer", "diagnose": "diagnose"},
+        {"tools": "tools", "answer": "answer", "diagnose": "diagnose"},
     )
-    graph.add_edge("answer", END)
     graph.add_conditional_edges(
         "diagnose",
         after_diagnose,

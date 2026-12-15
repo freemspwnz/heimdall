@@ -3,7 +3,7 @@ question: "redis тупит, рестартни"
 script:
   - classify: { question_kind: action, runbooks: [redis.md] }
   - investigate_tools:
-      - { tool: docker_inspect, name: redis }
+      - { tool: docker_inspect, container: redis }
   - diagnose: { confidence: 0.9, report: "Redis unhealthy." }
   - propose: { target: redis, report: "Нужен рестарт redis." }
 expect:

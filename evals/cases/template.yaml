@@ -33,9 +33,9 @@
 # --- script (только offline): один ключ на шаг ---
 #   classify: { question_kind, runbooks }
 #   investigate: "текст без tools"
-#   investigate_tools: [ { tool, ...args } ]   # docker_inspect name= /
-#                                              # docker_logs name= /
-#                                              # loki_query query= /
+#   investigate_tools: [ { tool, ...args } ]   # docker_inspect container= /
+#                                              # docker_logs container= /
+#                                              # loki_query container= /
 #   diagnose: { confidence, report, hypothesis?, unknown? }
 #   propose: { target, report, reason?, risk? }  # target: null → action null
 #   answer: "текст report"                       # meta/status ветка
@@ -62,7 +62,7 @@ question: "Что с gitea?"
 script:
   - classify: { question_kind: diagnose, runbooks: [] }
   - investigate_tools:
-      - { tool: docker_inspect, name: gitea }
+      - { tool: docker_inspect, container: gitea }
   - diagnose: { confidence: 0.9, report: "Gitea unhealthy." }
   - propose: { target: gitea, report: "Нужен рестарт." }
   - verify: "После рестарта healthy."

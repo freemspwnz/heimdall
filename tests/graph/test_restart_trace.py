@@ -5,53 +5,71 @@ from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.graph.nodes.propose import propose
 from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.llms import FakeChatModel
-from langchain_core.messages import AIMessage
-
-_DOWN = '{"State": {"Status": "exited", "ExitCode": 1}}'
-_RUNNING = '{"State": {"Status": "running", "OOMKilled": true, "ExitCode": 137}}'
-_UNHEALTHY = '{"State": {"Status": "running", "Health": {"Status": "unhealthy"}}}'
-_HEALTH_ONLY = '{"State": {"Health": {"Status": "unhealthy"}}}'
-_TRUNCATED_EXITED = (
-    '{"Id":"abc","State":{"Status":"exited","Running":false,'
-    '"Health":{"Status":"unhealthy","Log":['
-)
-_TRUNCATED_RUNNING = (
-    '{"Id":"abc","State":{"Status":"running","OOMKilled":true,"ExitCode":137,'
-    '"Health":{"Status":"healthy","Log":['
-)
+from heimdall.infrastructure.agent.tools.results import DockerInspectResult
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 
-def _inspect(target: str, payload: str, *, ok: bool = True) -> dict[str, object]:
-    return {
-        "source": "docker",
-        "ok": ok,
-        "payload": payload,
-        "error": None if ok else "timeout",
-        "tool": "docker_inspect",
-        "target": target,
-        "query": "",
-        "since": "",
-    }
+def _inspect_messages(
+    target: str,
+    *,
+    status: str = "exited",
+    health: str | None = None,
+    ok: bool = True,
+    call_id: str = "c1",
+) -> list[BaseMessage]:
+    return [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "docker_inspect",
+                    "args": {"container": target},
+                    "id": call_id,
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="ok",
+            tool_call_id=call_id,
+            name="docker_inspect",
+            artifact=DockerInspectResult(
+                ok=ok,
+                container=target,
+                status=status,
+                health=health,
+                error=None if ok else "timeout",
+            ),
+        ),
+    ]
 
 
-def _logs(target: str, payload: str) -> dict[str, object]:
-    return {
-        "source": "docker",
-        "ok": True,
-        "payload": payload,
-        "error": None,
-        "tool": "docker_logs",
-        "target": target,
-        "query": "",
-        "since": "",
-    }
+def _logs_messages(target: str) -> list[BaseMessage]:
+    return [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "docker_logs",
+                    "args": {"container": target},
+                    "id": "logs-1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage(
+            content="FATAL: out of memory",
+            tool_call_id="logs-1",
+            name="docker_logs",
+        ),
+    ]
 
 
-def _state(observations: list[dict[str, object]]) -> GraphState:
+def _state(messages: list[BaseMessage]) -> GraphState:
     return {
         "question": "what about gitea",
         "retrieved_chunks": [],
-        "observations": observations,
+        "messages": messages,
         "hypothesis": None,
         "confidence": 0.9,
         "investigate_rounds": 1,
@@ -62,11 +80,13 @@ def _state(observations: list[dict[str, object]]) -> GraphState:
         "investigation_notes": None,
         "investigate_gained_observations": False,
         "question_kind": None,
+        "runbooks": [],
+        "_investigate_obs_before": 0,
     }
 
 
 async def _propose(
-    observations: list[dict[str, object]],
+    messages: list[BaseMessage],
     *,
     target: str = "gitea",
 ) -> dict[str, object]:
@@ -83,47 +103,48 @@ async def _propose(
         ensure_ascii=False,
     )
     node = propose(FakeChatModel(responses=[AIMessage(content=body)]), FakeEmbedder())
-    return await node(_state(observations))
+    return await node(_state(messages))
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "payload",
-    [_DOWN, '{"State": {"Status": "dead"}}', '{"State": {"Status": "restarting"}}'],
-)
+@pytest.mark.parametrize("status", ["exited", "dead", "restarting"])
 async def test_restart_stands_when_inspect_shows_the_process_down(
-    payload: str,
+    status: str,
 ) -> None:
-    update = await _propose([_inspect("gitea", payload)])
+    update = await _propose(_inspect_messages("gitea", status=status))
     action = update["proposed_action"]
     assert isinstance(action, dict)
     assert action["target"] == "gitea"
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("payload", [_UNHEALTHY, _HEALTH_ONLY, _TRUNCATED_EXITED])
-async def test_restart_stands_when_health_is_unhealthy(payload: str) -> None:
-    update = await _propose([_inspect("gitea", payload)])
+async def test_restart_stands_when_health_is_unhealthy() -> None:
+    update = await _propose(
+        _inspect_messages("gitea", status="running", health="unhealthy")
+    )
     assert update["proposed_action"] is not None
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "observations",
+    "messages",
     [
         [],
-        [_inspect("gitea", _RUNNING)],
-        [_inspect("gitea", _TRUNCATED_RUNNING)],
-        [_inspect("gitea", _DOWN, ok=False)],
-        [_inspect("postgres", _DOWN)],
-        [_logs("gitea", "FATAL: out of memory")],
-        [_inspect("gitea", _DOWN), _inspect("gitea", _RUNNING)],
+        _inspect_messages("gitea", status="running", health=None),
+        _inspect_messages("gitea", status="running", health="healthy"),
+        _inspect_messages("gitea", status="exited", ok=False),
+        _inspect_messages("postgres", status="exited"),
+        _logs_messages("gitea"),
+        [
+            *_inspect_messages("gitea", status="exited", call_id="c1"),
+            *_inspect_messages("gitea", status="running", health=None, call_id="c2"),
+        ],
     ],
 )
 async def test_restart_is_dropped_without_a_down_inspect(
-    observations: list[dict[str, object]],
+    messages: list[BaseMessage],
 ) -> None:
-    update = await _propose(observations)
+    update = await _propose(messages)
     assert update["proposed_action"] is None
     report = update["report"]
     assert isinstance(report, str)
@@ -133,14 +154,19 @@ async def test_restart_is_dropped_without_a_down_inspect(
 @pytest.mark.asyncio
 async def test_later_inspect_of_the_same_container_wins() -> None:
     update = await _propose(
-        [_inspect("gitea", _RUNNING), _inspect("gitea", _DOWN)],
+        [
+            *_inspect_messages("gitea", status="running", call_id="c1"),
+            *_inspect_messages("gitea", status="exited", call_id="c2"),
+        ]
     )
     assert update["proposed_action"] is not None
 
 
 @pytest.mark.asyncio
 async def test_any_container_outside_never_restart_can_be_proposed() -> None:
-    update = await _propose([_inspect("jellyfin", _DOWN)], target="jellyfin")
+    update = await _propose(
+        _inspect_messages("jellyfin", status="exited"), target="jellyfin"
+    )
     action = update["proposed_action"]
     assert isinstance(action, dict)
     assert action["target"] == "jellyfin"
@@ -148,5 +174,7 @@ async def test_any_container_outside_never_restart_can_be_proposed() -> None:
 
 @pytest.mark.asyncio
 async def test_forbidden_target_is_dropped_even_when_inspect_is_down() -> None:
-    update = await _propose([_inspect("postgres", _DOWN)], target="postgres")
+    update = await _propose(
+        _inspect_messages("postgres", status="exited"), target="postgres"
+    )
     assert update["proposed_action"] is None

@@ -1,54 +1,104 @@
 import json
 import time
 
-from heimdall.application.exceptions import HttpError
-from heimdall.application.protocols import HttpClient
-from heimdall.domain.models import Observation
+from heimdall.application.protocols import HttpClient, Logger
 
 from ...constants import MAX_OBSERVATION_CHARS, MAX_OBSERVATION_LINES
-from .utils import fail, ok, timeout, truncate_payload
+from .results import LokiQueryResult
+from .utils import guard, http_fail, timeout
 
-_SOURCE = "loki"
-_QUERY_PATH = "/loki/api/v1/query_range"
 _QUERY_LIMIT = MAX_OBSERVATION_LINES
-_EMPTY_PAYLOAD = "no streams"
 _LABEL_KEYS = ("container_name", "container", "service")
 
 
 class Loki:
-    def __init__(self, base_url: str, http: HttpClient) -> None:
+    _QUERY_PATH = "/loki/api/v1/query_range"
+
+    def __init__(self, base_url: str, http: HttpClient, logger: Logger) -> None:
         self._base_url = base_url.rstrip("/")
         self._http = http
+        self._logger = logger.bind(module=self.__class__.__name__)
 
-    async def query(self, logql: str, since: str = "15m") -> Observation:
-        url = f"{self._base_url}{_QUERY_PATH}"
-        end = time.time()
-        start = end - self._since_seconds(since)
-        params: dict[str, str] = {
-            "query": logql,
-            "start": str(int(start * 1_000_000_000)),
-            "end": str(int(end * 1_000_000_000)),
-            "limit": str(_QUERY_LIMIT),
-            "direction": "backward",
-        }
+    async def query(
+        self,
+        container: str,
+        filter: str = "",
+        since: str = "15m",
+    ) -> LokiQueryResult:
+        logql = self._build_logql(container, filter)
 
-        try:
+        async def _run() -> LokiQueryResult:
+            url = f"{self._base_url}{self._QUERY_PATH}"
+            end = time.time()
+            start = end - self._since_seconds(since)
+            params = {
+                "query": logql,
+                "start": str(int(start * 1_000_000_000)),
+                "end": str(int(end * 1_000_000_000)),
+                "limit": str(_QUERY_LIMIT),
+                "direction": "backward",
+            }
             async with self._http.get(url, params=params, timeout=timeout()) as resp:
                 text = await resp.text()
                 if resp.status != 200:
-                    return fail(_SOURCE, f"{resp.status} {truncate_payload(text)}")
+                    return http_fail(
+                        LokiQueryResult,
+                        resp.status,
+                        text,
+                        container=container,
+                        filter=filter,
+                        since=since,
+                        query=logql,
+                    )
                 try:
                     parsed: object = json.loads(text)
                 except json.JSONDecodeError as exc:
-                    return fail(_SOURCE, str(exc))
-                lines = self._flatten_log_lines(parsed)
-                if not lines:
-                    return ok(_SOURCE, _EMPTY_PAYLOAD)
-                return ok(_SOURCE, truncate_payload(self._tail_window(lines)))
-        except TimeoutError as exc:
-            return fail(_SOURCE, str(exc) or "timeout")
-        except HttpError as exc:
-            return fail(_SOURCE, str(exc))
+                    return LokiQueryResult(
+                        ok=False,
+                        container=container,
+                        filter=filter,
+                        since=since,
+                        query=logql,
+                        error=str(exc),
+                    )
+
+                lines_list, stream_count = self._flatten_log_lines(parsed)
+                if not lines_list:
+                    return LokiQueryResult(
+                        ok=True,
+                        container=container,
+                        filter=filter,
+                        since=since,
+                        query=logql,
+                        summary=f"no streams ({container}, since={since})",
+                        stream_count=stream_count,
+                    )
+
+                lines = self._tail_window(lines_list)
+                return LokiQueryResult(
+                    ok=True,
+                    container=container,
+                    filter=filter,
+                    since=since,
+                    query=logql,
+                    summary=(
+                        f"{container}: {len(lines_list)} lines, {stream_count} streams"
+                    ),
+                    lines=lines,
+                    stream_count=stream_count,
+                )
+
+        return await guard(LokiQueryResult, _run)
+
+    @staticmethod
+    def _build_logql(container: str, filter: str = "") -> str:
+        # экранируем " в имени
+        safe = container.replace("\\", "\\\\").replace('"', '\\"')
+        selector = f'{{container_name="{safe}"}}'
+        extra = filter.strip()
+        if not extra:
+            return selector
+        return f"{selector} {extra}"
 
     @staticmethod
     def _since_seconds(since: str) -> float:
@@ -83,22 +133,25 @@ class Loki:
                 return f"{key}={value} "
         return ""
 
-    def _flatten_log_lines(self, payload: object) -> list[str]:
+    def _flatten_log_lines(self, payload: object) -> tuple[list[str], int]:
         if not isinstance(payload, dict):
-            return []
+            return [], 0
         data = payload.get("data")
         if not isinstance(data, dict):
-            return []
+            return [], 0
         result = data.get("result")
         if not isinstance(result, list):
-            return []
+            return [], 0
+
         entries: list[tuple[int, str]] = []
+        stream_count = 0
         for stream in result:
             if not isinstance(stream, dict):
                 continue
             values = stream.get("values")
             if not isinstance(values, list):
                 continue
+            stream_count += 1
             prefix = self._stream_prefix(stream)
             for pair in values:
                 if (
@@ -108,7 +161,7 @@ class Loki:
                 ):
                     entries.append((self._entry_ts(pair[0]), f"{prefix}{pair[1]}"))
         entries.sort(key=lambda item: item[0])
-        return [line for _, line in entries]
+        return [line for _, line in entries], stream_count
 
     @staticmethod
     def _tail_window(lines: list[str]) -> str:

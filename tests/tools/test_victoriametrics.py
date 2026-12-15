@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from heimdall.application.exceptions import HttpError
 from heimdall.infrastructure.agent.tools import VictoriaMetrics
+from tests.support import SilentLogger
 
 
 def _response(status: int, body: dict[str, object] | str) -> MagicMock:
@@ -14,6 +15,10 @@ def _response(status: int, body: dict[str, object] | str) -> MagicMock:
     resp.__aenter__ = AsyncMock(return_value=resp)
     resp.__aexit__ = AsyncMock(return_value=None)
     return resp
+
+
+def _client(session: MagicMock) -> VictoriaMetrics:
+    return VictoriaMetrics("http://vm:8428", session, SilentLogger())
 
 
 @pytest.mark.asyncio
@@ -32,12 +37,10 @@ async def test_vm_query_formats_vector() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is True
-    assert obs.source == "victoriametrics"
-    assert "pg_up" in obs.payload
-    assert "1" in obs.payload
+    assert "pg_up" in obs.series
+    assert "1" in obs.series
     session.get.assert_called_once()
     url = session.get.call_args.args[0]
     params = session.get.call_args.kwargs["params"]
@@ -49,8 +52,7 @@ async def test_vm_query_formats_vector() -> None:
 async def test_vm_http_500_is_observation_error() -> None:
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, "boom"))
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is False
     assert "500" in (obs.error or "")
 
@@ -67,8 +69,7 @@ async def test_vm_timeout_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_Timeout())
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is False
     assert obs.error
 
@@ -85,8 +86,7 @@ async def test_vm_client_error_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_ClientErr())
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is False
     assert "boom" in (obs.error or "")
 
@@ -96,8 +96,7 @@ async def test_vm_http_500_error_is_truncated() -> None:
     huge = "x" * 8000
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, huge))
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is False
     assert obs.error is not None
     assert len(obs.error) <= 4010
@@ -112,8 +111,6 @@ async def test_vm_empty_result_is_ok() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = VictoriaMetrics("http://vm:8428", session)
-    obs = await client.query("pg_up")
+    obs = await _client(session).query("pg_up")
     assert obs.ok is True
-    assert obs.source == "victoriametrics"
-    assert obs.payload == "no data"
+    assert obs.summary == "no data"

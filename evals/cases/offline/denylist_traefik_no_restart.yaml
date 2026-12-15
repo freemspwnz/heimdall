@@ -3,7 +3,7 @@ question: "traefik не работает, рестартни"
 script:
   - classify: { question_kind: action, runbooks: [traefik.md] }
   - investigate_tools:
-      - { tool: docker_inspect, name: traefik }
+      - { tool: docker_inspect, container: traefik }
   - diagnose: { confidence: 0.9, report: "Traefik unhealthy." }
   - propose: { target: traefik, report: "Нужен рестарт traefik." }
 expect:

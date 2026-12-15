@@ -1,5 +1,8 @@
 from typing import Literal
 
+from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
+
+from ...tools import ToolResult
 from ..state import GraphState
 from ..utils import _text
 
@@ -17,7 +20,7 @@ Section = Literal[
 ]
 
 PROFILES: dict[ContextProfile, tuple[Section, ...]] = {
-    "investigate": ("chunks", "facts:index", "notes", "hypothesis"),
+    "investigate": ("chunks", "notes", "hypothesis"),
     "diagnose": ("chunks", "facts:full", "notes"),
     "propose": ("chunks", "facts:full", "hypothesis", "report", "notes"),
     "answer": ("chunks", "facts:index", "notes"),
@@ -35,14 +38,10 @@ _LABELS = {
 }
 
 
-def context(
-    state: GraphState,
-    profile: ContextProfile,
-    observations: list[dict[str, object]] | None = None,
-) -> str:
+def context(state: GraphState, profile: ContextProfile) -> str:
     if profile not in PROFILES:
         raise ValueError(f"Unknown profile: {profile}")
-    facts = state.get("observations") or [] if observations is None else observations
+    messages = list(state.get("messages") or [])
     notes = _text(state.get("investigation_notes")).strip()
     hypothesis = _text(state.get("hypothesis")).strip()
     report = _text(state.get("report")).strip()
@@ -53,9 +52,9 @@ def context(
         if section == "chunks":
             parts.append(f"{_LABELS[section]}:\n{_chunks_block(state)}")
         elif section == "facts:index":
-            parts.append(f"{_LABELS[section]}:\n{_facts_block(facts, mode='index')}")
+            parts.append(f"{_LABELS[section]}:\n{_facts_block(messages, mode='index')}")
         elif section == "facts:full":
-            parts.append(f"{_LABELS[section]}:\n{_facts_block(facts, mode='full')}")
+            parts.append(f"{_LABELS[section]}:\n{_facts_block(messages, mode='full')}")
         elif section == "notes":
             if notes:
                 parts.append(f"{_LABELS[section]}:\n{notes}")
@@ -76,9 +75,7 @@ def context(
                 )
         elif section == "execution":
             if execution is not None:
-                parts.append(
-                    f"{_LABELS[section]}:\n{_facts_block([execution], mode='full')}"
-                )
+                parts.append(f"{_LABELS[section]}:\n{_execution_block(execution)}")
     return "\n\n".join(parts)
 
 
@@ -91,45 +88,71 @@ def _chunks_block(state: GraphState) -> str:
     )
 
 
-def _facts_block(
-    observations: list[dict[str, object]],
-    *,
-    mode: FactsMode = "full",
-) -> str:
-    if not observations:
-        return "Фактов пока нет."
+def _facts_block(messages: list[BaseMessage], *, mode: FactsMode = "full") -> str:
+    calls: dict[str, ToolCall] = {}
+    for m in messages:
+        if isinstance(m, AIMessage):
+            for tc in m.tool_calls or []:
+                cid = str(tc.get("id") or "")
+                if cid:
+                    calls[cid] = tc
+
     blocks: list[str] = []
-    for observation in observations:
-        source = _text(observation.get("source"))
-        if observation.get("ok"):
-            status = "ок"
-        else:
-            status = f"ошибка: {_text(observation.get('error'))}"
-        header = f"[{source}] {status}"
-        call = _call_line(observation)
+    for m in messages:
+        if not isinstance(m, ToolMessage):
+            continue
+        matched = calls.get(str(m.tool_call_id or ""))
+        args = dict(matched.get("args") or {}) if matched else {}
+        tool = m.name or (str(matched.get("name")) if matched else "") or "?"
+        ok, error = _tool_status(m.artifact)
+        status = "ок" if ok else f"ошибка: {error or 'unknown'}"
+        call = _call_line(tool, args)
+        header = f"[{tool}] {status}"
         if mode == "index":
             blocks.append(f"{header}\n{call}" if call else header)
             continue
-        payload = _text(observation.get("payload"))
+        payload = m.content if isinstance(m.content, str) else str(m.content or "")
         if call:
             blocks.append(f"{header}\n{call}\n{payload}")
         else:
             blocks.append(f"{header}\n{payload}")
-    return "\n\n".join(blocks)
+    return "\n\n".join(blocks) if blocks else "Фактов пока нет."
 
 
-def _call_line(observation: dict[str, object]) -> str:
-    parts: list[str] = []
-    tool = _text(observation.get("tool"))
-    target = _text(observation.get("target"))
-    since = _text(observation.get("since"))
-    query = _text(observation.get("query"))
-    if tool:
-        parts.append(tool)
+def _execution_block(execution: dict[str, object]) -> str:
+    ok = bool(execution.get("ok"))
+    status = "ок" if ok else f"ошибка: {_text(execution.get('error')) or 'unknown'}"
+    container = _text(execution.get("container"))
+    header = f"[restart] {status}"
+    call = f"restart target={container}" if container else "restart"
+    body = _text(execution.get("summary"))
+    if not ok and not body:
+        body = _text(execution.get("error"))
+    if body:
+        return f"{header}\n{call}\n{body}"
+    return f"{header}\n{call}"
+
+
+def _tool_status(artifact: ToolResult | object) -> tuple[bool, str | None]:
+    if isinstance(artifact, ToolResult):
+        return artifact.ok, artifact.error
+    if isinstance(artifact, dict):
+        err = artifact.get("error")
+        return bool(artifact.get("ok", True)), err if isinstance(err, str) else None
+    return True, None
+
+
+def _call_line(tool: str, args: dict[str, object]) -> str:
+    parts = [tool] if tool else []
+    target = args.get("container") or args.get("job")
     if target:
         parts.append(f"target={target}")
-    if since:
+    if since := args.get("since"):
         parts.append(f"since={since}")
-    if query:
+    if query := args.get("query"):
         parts.append(f"query={query}")
-    return " ".join(parts)
+    if filter_ := args.get("filter"):
+        parts.append(f"filter={filter_}")
+    if tail := args.get("tail"):
+        parts.append(f"tail={tail}")
+    return " ".join(str(p) for p in parts)

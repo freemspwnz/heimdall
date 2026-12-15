@@ -125,8 +125,8 @@ class LangGraphRunner:
     def _initial_state(question: str) -> GraphState:
         return GraphState(
             question=question,
+            messages=[],
             retrieved_chunks=[],
-            observations=[],
             hypothesis=None,
             confidence=None,
             investigate_rounds=0,
@@ -138,4 +138,5 @@ class LangGraphRunner:
             investigate_gained_observations=False,
             question_kind=None,
             runbooks=[],
+            _investigate_obs_before=0,
         )

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from heimdall.application.exceptions import HttpError
 from heimdall.infrastructure.agent.tools import Docker
+from tests.support import SilentLogger
 
 JsonBody = dict[str, object] | list[object]
 
@@ -23,6 +24,10 @@ def _response(status: int, body: JsonBody | str | bytes) -> MagicMock:
     return resp
 
 
+def _client(session: MagicMock) -> Docker:
+    return Docker("unix:///var/run/docker.sock", session, SilentLogger())
+
+
 @pytest.mark.asyncio
 async def test_docker_ps_formats_containers() -> None:
     session = MagicMock()
@@ -38,12 +43,12 @@ async def test_docker_ps_formats_containers() -> None:
             ],
         )
     )
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.ps()
+    obs = await _client(session).ps()
     assert obs.ok is True
-    assert obs.source == "docker"
-    assert "postgres" in obs.payload
-    assert "healthy" in obs.payload.lower() or "running" in obs.payload.lower()
+    assert any(c.container == "postgres" for c in obs.containers)
+    text = obs.for_model()
+    assert "postgres" in text
+    assert "healthy" in text.lower() or "running" in text.lower()
     session.get.assert_called_once()
     url = session.get.call_args.args[0]
     params = session.get.call_args.kwargs["params"]
@@ -55,8 +60,7 @@ async def test_docker_ps_formats_containers() -> None:
 async def test_restart_postgres_blocked_without_http() -> None:
     session = MagicMock()
     session.post = MagicMock()
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.restart("postgres")
+    obs = await _client(session).restart("postgres")
     assert obs.ok is False
     assert "forbidden" in (obs.error or "").lower()
     session.post.assert_not_called()
@@ -66,10 +70,8 @@ async def test_restart_postgres_blocked_without_http() -> None:
 async def test_restart_vaultwarden_allowed() -> None:
     session = MagicMock()
     session.post = MagicMock(return_value=_response(204, ""))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.restart("vaultwarden")
+    obs = await _client(session).restart("vaultwarden")
     assert obs.ok is True
-    assert obs.source == "docker"
     session.post.assert_called()
     url = session.post.call_args.args[0]
     assert url == "http://localhost/containers/vaultwarden/restart"
@@ -79,8 +81,7 @@ async def test_restart_vaultwarden_allowed() -> None:
 async def test_restart_jellyfin_allowed() -> None:
     session = MagicMock()
     session.post = MagicMock(return_value=_response(204, ""))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.restart("jellyfin")
+    obs = await _client(session).restart("jellyfin")
     assert obs.ok is True
     session.post.assert_called()
     url = session.post.call_args.args[0]
@@ -91,17 +92,15 @@ async def test_restart_jellyfin_allowed() -> None:
 async def test_restart_gitea_allowed() -> None:
     session = MagicMock()
     session.post = MagicMock(return_value=_response(204, ""))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.restart("gitea")
+    obs = await _client(session).restart("gitea")
     assert obs.ok is True
-    assert obs.source == "docker"
     session.post.assert_called()
     url = session.post.call_args.args[0]
     assert url == "http://localhost/containers/gitea/restart"
 
 
 @pytest.mark.asyncio
-async def test_docker_inspect_returns_container_json() -> None:
+async def test_docker_inspect_returns_container_state() -> None:
     body: dict[str, object] = {
         "Name": "/postgres",
         "RestartCount": 2,
@@ -116,15 +115,12 @@ async def test_docker_inspect_returns_container_json() -> None:
     }
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, body))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.inspect("postgres")
+    obs = await _client(session).inspect("postgres")
     assert obs.ok is True
-    assert obs.source == "docker"
-    assert "postgres" in obs.payload
-    assert "healthy" in obs.payload
-    assert "RestartCount" in obs.payload
-    assert "SECRET" not in obs.payload
-    assert "Output" not in obs.payload
+    assert obs.container == "postgres"
+    assert obs.health == "healthy"
+    assert obs.restart_count == 2
+    assert "SECRET" not in obs.for_model()
     session.get.assert_called_once()
     url = session.get.call_args.args[0]
     assert url == "http://localhost/containers/postgres/json"
@@ -134,11 +130,9 @@ async def test_docker_inspect_returns_container_json() -> None:
 async def test_docker_logs_returns_text() -> None:
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, "ready for connections"))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.logs("postgres")
+    obs = await _client(session).logs("postgres")
     assert obs.ok is True
-    assert obs.source == "docker"
-    assert "ready for connections" in obs.payload
+    assert "ready for connections" in obs.lines
     session.get.assert_called_once()
     url = session.get.call_args.args[0]
     params = session.get.call_args.kwargs["params"]
@@ -152,10 +146,8 @@ async def test_docker_logs_returns_text() -> None:
 async def test_docker_ps_http_500_is_observation_error() -> None:
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, "engine down"))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.ps()
+    obs = await _client(session).ps()
     assert obs.ok is False
-    assert obs.source == "docker"
     assert "500" in (obs.error or "")
 
 
@@ -171,8 +163,7 @@ async def test_docker_ps_timeout_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_Timeout())
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.ps()
+    obs = await _client(session).ps()
     assert obs.ok is False
     assert obs.error
 
@@ -189,8 +180,7 @@ async def test_docker_ps_client_error_becomes_observation_error() -> None:
             return None
 
     session.get = MagicMock(return_value=_ClientErr())
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.ps()
+    obs = await _client(session).ps()
     assert obs.ok is False
     assert "boom" in (obs.error or "")
 
@@ -201,10 +191,9 @@ async def test_docker_logs_demuxes_multiplexed_frames() -> None:
     frame = b"\x01\x00\x00\x00" + len(payload).to_bytes(4, "big") + payload
     session = MagicMock()
     session.get = MagicMock(return_value=_response(200, frame))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.logs("postgres")
+    obs = await _client(session).logs("postgres")
     assert obs.ok is True
-    assert obs.payload == "ready for connections\n"
+    assert obs.lines == "ready for connections\n"
 
 
 @pytest.mark.asyncio
@@ -212,8 +201,7 @@ async def test_docker_http_500_error_is_truncated() -> None:
     huge = "x" * 8000
     session = MagicMock()
     session.get = MagicMock(return_value=_response(500, huge))
-    client = Docker("unix:///var/run/docker.sock", session)
-    obs = await client.ps()
+    obs = await _client(session).ps()
     assert obs.ok is False
     assert obs.error is not None
     assert len(obs.error) <= 4010
