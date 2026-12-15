@@ -27,6 +27,9 @@ RUN apt-get update \
 FROM base AS deps-slim
 COPY pyproject.toml uv.lock README.md ./
 COPY heimdall ./heimdall
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --reinstall-package heimdall \
     && rm -rf /app/heimdall
@@ -35,6 +38,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM base AS deps-embeddings
 COPY pyproject.toml uv.lock README.md ./
 COPY heimdall ./heimdall
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --reinstall-package heimdall \
         --group embeddings \
