@@ -14,3 +14,8 @@
 ## Рестарт
 
 Рестарт `3x-ui` запрещён. Ответ — состояние сервиса `3x-ui` на хосте: статус inspect, ошибки в логах и плохие метрики. Команду рестарта не писать.
+
+```heimdall-calls
+docker_inspect container=3x-ui
+loki_query container=3x-ui since=30m
+```

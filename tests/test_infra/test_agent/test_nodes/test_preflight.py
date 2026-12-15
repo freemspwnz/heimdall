@@ -215,8 +215,15 @@ async def test_unknown_tool_is_skipped() -> None:
 
 async def test_demo_knowledge_fences_use_read_tools() -> None:
     allowed_names = {LOKI_QUERY, VM_QUERY, DOCKER_PS, DOCKER_INSPECT, DOCKER_LOGS}
+    required_args = {
+        DOCKER_INSPECT: {"container"},
+        DOCKER_LOGS: {"container"},
+        LOKI_QUERY: {"container"},
+        DOCKER_PS: set(),
+        VM_QUERY: set(),
+    }
 
-    for filename in ("postgres.md", "traefik.md", "host.md", "redis.md"):
+    for filename in ("postgres.md", "traefik.md", "host.md", "redis.md", "tunnel.md"):
         node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
         result = await node(_state(text=(RUNBOOKS_DIR / filename).read_text()))
@@ -224,3 +231,7 @@ async def test_demo_knowledge_fences_use_read_tools() -> None:
         calls = _planned_calls(result)
         assert calls, filename
         assert {call["name"] for call in calls} <= allowed_names
+        for call in calls:
+            name = call["name"]
+            missing = required_args[name] - set(call["args"])
+            assert not missing, (filename, name, call["args"], missing)

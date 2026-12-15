@@ -68,13 +68,13 @@ Optional closed fences in a runbook are executed once per question in `preflight
 
 ````markdown
 ```heimdall-calls
-docker_inspect name=postgres
-loki_query query={container_name="postgres"} since=30m
+docker_inspect container=postgres
+loki_query container=postgres since=30m
 vm_query query=pg_up
 ```
 ````
 
-One tool name per line; `key=value` args (quotes keep spaces). Use the Loki / metric labels your stack actually exposes. Fence is optional — not every runbook needs one. Demo content lives under `docs/knowledge`.
+One tool name per line; `key=value` args (quotes keep spaces). Read tools take `container=` (`docker_inspect`, `docker_logs`, `loki_query`); Loki builds LogQL from the container name (`filter=` / `since=` optional). `vm_query` uses MetricsQL `query=` and/or scrape `job=`. Fence is optional — not every runbook needs one. Demo content lives under `docs/knowledge`.
 
 `ingest` still indexes the tree for the search fallback. After changing runbook **files** for file-by-source / fences, a restart is enough for disk reads; re-`ingest` only if you care about the vector index.
 

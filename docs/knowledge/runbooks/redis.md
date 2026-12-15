@@ -13,6 +13,6 @@
 Рестарт `redis` запрещён.
 
 ```heimdall-calls
-docker_inspect name=redis
-loki_query query={container="redis"} since=30m
+docker_inspect container=redis
+loki_query container=redis since=30m
 ```
