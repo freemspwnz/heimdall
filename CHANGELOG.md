@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.0]
+
+### Breaking
+
+- Graph tools no longer use the domain `Observation` list: read tools return structured `ToolResult` artifacts on LangChain `ToolMessage`s, and node context is built from message history (`ToolNode` for tool execution)
+- Custom vector store implementations are gone; ingest / retrieve / Celery use logged LangChain InMemory and PGVector wrappers only
+- `heimdall-calls` fence args match tool schemas: `docker_inspect` / `docker_logs` / `loki_query` take `container=` (optional `filter=` / `since=` / `tail=`). Raw LogQL in `loki_query query=…` and `name=` are invalid
+
+### Added
+
+- Logged LangChain store wrappers (`LCInMemoryVectorStore`, `LCPGVectorStore`) wired through ingest, retrieve, and the Celery ingest path
+- `ModelLogHandler` for native `langchain-gigachat` request/response logging
+- Demo `gitea` runbook and inventory entry (restartable) under `docs/knowledge`
+- Investigate serializes parallel preflight `tool_calls` into single-call AI/Tool turns so GigaChat history stays valid
+
+### Changed
+
+- Chat uses native GigaChat via `langchain-gigachat` builders instead of a custom chat wrapper path
+- Pytest suite layout mirrors package layers (`tests/test_app|test_dom|test_infra|test_pres|test_evals`); collection uses `--import-mode=importlib`
+
+### Fixed
+
+- Demo and README `heimdall-calls` examples use the current tool argument names
+- Preflight demo-knowledge tests assert required fence args, not only tool names
+
 ## [0.5.1]
 
 ### Fixed
