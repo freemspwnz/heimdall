@@ -2,11 +2,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Self
 
+from asyncpg.exceptions import DuplicateTableError
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStore
 from langchain_postgres import Column, PGEngine, PGVectorStore
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 from heimdall.application.protocols import Logger
 
@@ -96,11 +98,17 @@ async def open_pgvectorstore(
     engine = PGEngine.from_connection_string(url)
 
     try:
-        await engine.ainit_vectorstore_table(
-            table_name="heimdall",
-            vector_size=768,
-            metadata_columns=[Column("source", "TEXT")],
-        )
+        try:
+            await engine.ainit_vectorstore_table(
+                table_name="heimdall",
+                vector_size=768,
+                metadata_columns=[Column("source", "TEXT")],
+            )
+
+        except ProgrammingError as e:
+            cause = getattr(e.orig, "__cause__", None)
+            if not isinstance(cause, DuplicateTableError):
+                raise
 
         store = await PGVectorStore.create(
             engine=engine,
