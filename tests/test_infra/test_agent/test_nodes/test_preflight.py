@@ -223,7 +223,14 @@ async def test_demo_knowledge_fences_use_read_tools() -> None:
         VM_QUERY: set(),
     }
 
-    for filename in ("postgres.md", "traefik.md", "host.md", "redis.md", "tunnel.md"):
+    for filename in (
+        "postgres.md",
+        "traefik.md",
+        "host.md",
+        "redis.md",
+        "tunnel.md",
+        "gitea.md",
+    ):
         node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
         result = await node(_state(text=(RUNBOOKS_DIR / filename).read_text()))

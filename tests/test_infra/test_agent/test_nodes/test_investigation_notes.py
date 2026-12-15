@@ -131,3 +131,27 @@ def test_after_diagnose_retries_when_notes_empty_and_no_gain() -> None:
         )
     )
     assert route == "investigate"
+
+
+def test_serialize_tool_turns_splits_parallel_calls() -> None:
+    calls = [
+        tool_call("docker_inspect", container="postgres"),
+        tool_call("loki_query", container="postgres"),
+    ]
+    calls[0]["id"] = "preflight-1"
+    calls[1]["id"] = "preflight-2"
+    raw = [
+        AIMessage(content="", tool_calls=calls),
+        ToolMessage(content="a", tool_call_id="preflight-1", name="docker_inspect"),
+        ToolMessage(content="b", tool_call_id="preflight-2", name="loki_query"),
+    ]
+
+    out = investigate._serialize_tool_turns(raw)
+
+    assert len(out) == 4
+    assert isinstance(out[0], AIMessage) and len(out[0].tool_calls or []) == 1
+    assert out[0].tool_calls[0]["id"] == "preflight-1"
+    assert isinstance(out[1], ToolMessage) and out[1].tool_call_id == "preflight-1"
+    assert out[2].tool_calls[0]["id"] == "preflight-2"
+    assert out[3].tool_call_id == "preflight-2"
+    assert investigate._serialize_tool_turns(out) == out

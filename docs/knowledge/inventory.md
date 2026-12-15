@@ -17,6 +17,11 @@ Homelab на одном Docker-хосте (Intel N100): агент Heimdall кр
 - container: redis
 - restartable: false
 
+## gitea
+- container: gitea
+- related: gitea-runner, postgres
+- restartable: true
+
 ## traefik
 - container: traefik
 - restartable: false

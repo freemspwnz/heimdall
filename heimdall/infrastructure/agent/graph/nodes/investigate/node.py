@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import cast
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -37,6 +38,8 @@ class investigate:
             HumanMessage(content=context(state, "investigate")),
         ]
         needs_seed = not any(isinstance(m, SystemMessage) for m in messages)
+        if needs_seed:
+            messages = self._serialize_tool_turns(messages)
         prompt = [*seed, *messages] if needs_seed else messages
 
         used = self._tool_message_count(messages)
@@ -109,3 +112,33 @@ class investigate:
                 update={"tool_calls": response.tool_calls[:leftover]}
             )
         return response
+
+    @staticmethod
+    def _serialize_tool_turns(
+        messages: Sequence[BaseMessage],
+    ) -> list[BaseMessage]:
+        out: list[BaseMessage] = []
+        i = 0
+        while i < len(messages):
+            msg = messages[i]
+            calls = list(msg.tool_calls or []) if isinstance(msg, AIMessage) else []
+            if not isinstance(msg, AIMessage) or len(calls) <= 1:
+                out.append(msg)
+                i += 1
+                continue
+
+            by_id: dict[str, ToolMessage] = {}
+            j = i + 1
+            while j < len(messages) and isinstance(messages[j], ToolMessage):
+                matched = cast(ToolMessage, messages[j])
+                by_id[str(matched.tool_call_id or "")] = matched
+                j += 1
+
+            content = msg.content if isinstance(msg.content, str) else ""
+            for call in calls:
+                out.append(AIMessage(content=content, tool_calls=[call]))
+                result = by_id.get(str(call.get("id") or ""))
+                if result is not None:
+                    out.append(result)
+            i = j
+        return out
