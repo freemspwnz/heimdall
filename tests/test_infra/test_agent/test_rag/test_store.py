@@ -1,46 +1,16 @@
 import pytest
-from heimdall.domain.chunker import chunk_markdown
-from heimdall.domain.models import Chunk
 from heimdall.infrastructure.agent.embedders import FakeEmbedder, RAGFakeEmbedder
 from langchain_core.documents import Document
 from tests.support import memory_store
 
 POSTGRES_QUERY = "Что с postgres?"
 
-inventory = """# Inventory
 
-## Postgres
-
-Postgres runs on the homelab host with exporter metrics.
-
-## Traefik
-
-Traefik reverse proxy.
-"""
-
-pg_runbook = """# Postgres
-
-## Symptoms
-
-Postgres connections fail and the exporter is down.
-
-## Restart
-
-Restart postgres after checking logs.
-"""
-
-jelly = """# Jellyfin
-
-## Media
-
-Jellyfin streams movies. Do not mention databases here.
-"""
-
-
-def _docs(chunks: list[Chunk]) -> list[Document]:
+def _docs(*pairs: tuple[str, str]) -> list[Document]:
+    """pairs: (page_content, source)"""
     return [
-        Document(page_content=chunk.text, metadata={"source": chunk.source})
-        for chunk in chunks
+        Document(page_content=text, metadata={"source": source})
+        for text, source in pairs
     ]
 
 
@@ -54,10 +24,17 @@ async def test_empty_store_search_returns_empty_list() -> None:
 @pytest.mark.asyncio
 async def test_inmemory_areplace_all_replaces_previous_chunks() -> None:
     store = memory_store()
-    first = chunk_markdown(inventory, "inventory.md")
-    second = chunk_markdown(pg_runbook, "postgres.md")
-    await store.areplace_all(_docs(first))
-    await store.areplace_all(_docs(second))
+    await store.areplace_all(
+        _docs(
+            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+        )
+    )
+    await store.areplace_all(
+        _docs(
+            ("Postgres connections fail and the exporter is down.", "postgres.md"),
+            ("Restart postgres after checking logs.", "postgres.md"),
+        )
+    )
     hits = await store.asimilarity_search(POSTGRES_QUERY, k=10)
     assert hits
     assert all(h.metadata.get("source") == "postgres.md" for h in hits)
@@ -66,7 +43,11 @@ async def test_inmemory_areplace_all_replaces_previous_chunks() -> None:
 @pytest.mark.asyncio
 async def test_inmemory_empty_areplace_all_clears_store() -> None:
     store = memory_store()
-    await store.areplace_all(_docs(chunk_markdown(inventory, "inventory.md")))
+    await store.areplace_all(
+        _docs(
+            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+        )
+    )
     await store.areplace_all([])
     assert await store.asimilarity_search(POSTGRES_QUERY) == []
 
@@ -76,9 +57,11 @@ async def test_postgres_question_retrieves_postgres_not_jellyfin() -> None:
     store = memory_store(RAGFakeEmbedder())
     await store.areplace_all(
         _docs(
-            chunk_markdown(inventory, "inventory.md")
-            + chunk_markdown(pg_runbook, "postgres.md")
-            + chunk_markdown(jelly, "jellyfin.md")
+            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+            ("Traefik reverse proxy.", "inventory.md"),
+            ("Postgres connections fail and the exporter is down.", "postgres.md"),
+            ("Restart postgres after checking logs.", "postgres.md"),
+            ("Jellyfin streams movies. Do not mention databases here.", "jellyfin.md"),
         )
     )
     hits = await store.asimilarity_search(POSTGRES_QUERY, k=5)
