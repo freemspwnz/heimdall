@@ -17,9 +17,9 @@ from heimdall.application.protocols import (
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import GraphDeps, LangGraphRunner, build_graph
-from .agent.splitters import MarkdownSplitter
 from .agent.embedders import build_embedder
 from .agent.llms import build_gigachat
+from .agent.splitters import MarkdownSplitter
 from .agent.stores import LCPGVectorStore, open_pgvectorstore
 from .agent.tools import Docker, Loki, VictoriaMetrics
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session

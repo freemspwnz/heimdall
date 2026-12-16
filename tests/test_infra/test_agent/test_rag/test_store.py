@@ -26,7 +26,10 @@ async def test_inmemory_areplace_all_replaces_previous_chunks() -> None:
     store = memory_store()
     await store.areplace_all(
         _docs(
-            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+            (
+                "Postgres runs on the homelab host with exporter metrics.",
+                "inventory.md",
+            ),
         )
     )
     await store.areplace_all(
@@ -45,7 +48,10 @@ async def test_inmemory_empty_areplace_all_clears_store() -> None:
     store = memory_store()
     await store.areplace_all(
         _docs(
-            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+            (
+                "Postgres runs on the homelab host with exporter metrics.",
+                "inventory.md",
+            ),
         )
     )
     await store.areplace_all([])
@@ -57,7 +63,10 @@ async def test_postgres_question_retrieves_postgres_not_jellyfin() -> None:
     store = memory_store(RAGFakeEmbedder())
     await store.areplace_all(
         _docs(
-            ("Postgres runs on the homelab host with exporter metrics.", "inventory.md"),
+            (
+                "Postgres runs on the homelab host with exporter metrics.",
+                "inventory.md",
+            ),
             ("Traefik reverse proxy.", "inventory.md"),
             ("Postgres connections fail and the exporter is down.", "postgres.md"),
             ("Restart postgres after checking logs.", "postgres.md"),

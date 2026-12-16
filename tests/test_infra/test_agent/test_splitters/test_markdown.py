@@ -11,7 +11,9 @@ def test_splits_on_h2_and_h3_into_metadata() -> None:
     )
     docs = MarkdownSplitter(SilentLogger()).split_text(text)
     assert len(docs) >= 3
-    assert any(d.metadata.get("h2") == "Postgres" and "pg body" in d.page_content for d in docs)
+    assert any(
+        d.metadata.get("h2") == "Postgres" and "pg body" in d.page_content for d in docs
+    )
     assert any(
         d.metadata.get("h3") == "Symptoms" and "bad connections" in d.page_content
         for d in docs
@@ -20,7 +22,9 @@ def test_splits_on_h2_and_h3_into_metadata() -> None:
         d.metadata.get("h3") == "Restart" and "restart after logs" in d.page_content
         for d in docs
     )
-    assert all("## " not in d.page_content and "### " not in d.page_content for d in docs)
+    assert all(
+        "## " not in d.page_content and "### " not in d.page_content for d in docs
+    )
     assert all(not d.page_content.startswith("inventory.md") for d in docs)
 
 
