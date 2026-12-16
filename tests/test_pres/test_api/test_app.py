@@ -45,7 +45,7 @@ POSTGRES_QUESTION = "Что с postgres?"
 def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     return build_graph(
         deps=GraphDeps(
-            retriever=memory_store(),
+            store=memory_store(),
             embedder=FakeEmbedder(),
             chat=chat,
             docker=docker if docker is not None else FakeDocker(),

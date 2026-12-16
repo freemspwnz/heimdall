@@ -187,7 +187,7 @@ async def make_graph(
         )
     return build_graph(
         deps=GraphDeps(
-            retriever=store,
+            store=store,
             embedder=emb,
             chat=chat,
             docker=docker,

@@ -60,7 +60,7 @@ async def make_graph(
         )
     return build_graph(
         deps=GraphDeps(
-            retriever=store,
+            store=store,
             embedder=emb,
             chat=chat,
             docker=docker,
@@ -120,7 +120,7 @@ async def test_postgres_confirmed_restart_executes_once_and_verifies() -> None:
     assert final["human_decision"] == "yes"
     assert final["execution_result"]["ok"] is True
     assert docker.logs_calls == ["gitea"]
-    assert final["retrieved_chunks"]
+    assert final["documents"]
     assert final["confidence"] == 0.9
     assert final["hypothesis"]
     assert final["report"]
@@ -511,7 +511,7 @@ async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
         {"question": POSTGRES_QUESTION}, config("no-embeddings")
     )
 
-    assert final["retrieved_chunks"] == []
+    assert final["documents"] == []
     assert len(non_preflight_tool_messages(list(final.get("messages") or []))) == 2
     assert final["report"]
 
@@ -551,8 +551,11 @@ async def test_graph_loads_named_runbook_without_embeddings(
         config("runbook-without-embeddings"),
     )
 
-    assert final["retrieved_chunks"] == [
-        {"text": body, "source": "runbooks/postgres.md", "from_disk": True},
+    assert final["documents"] == [
+        Document(
+            page_content=body,
+            metadata={"source": "runbooks/postgres.md", "from_disk": True},
+        ),
     ]
     assert final["report"]
 

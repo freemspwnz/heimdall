@@ -11,6 +11,7 @@ from langgraph.prebuilt import ToolNode
 
 from heimdall.application.protocols import Logger
 
+from ...constants import RETRIEVE_TOP_K
 from ..tools import Docker, Loki, ReadToolkit, VictoriaMetrics
 from .edges import (
     after_confirm,
@@ -36,7 +37,7 @@ from .state import GraphState
 
 @dataclass(frozen=True)
 class GraphDeps:
-    retriever: VectorStore
+    store: VectorStore
     embedder: Embeddings
     chat: BaseChatModel
     docker: Docker
@@ -55,7 +56,13 @@ def build_graph(
     graph: StateGraph[GraphState, Any, GraphState, GraphState] = StateGraph(GraphState)
 
     graph.add_node("classify", classify(deps.chat, deps.embedder, deps.logger))
-    graph.add_node("retrieve", retrieve(deps.retriever, deps.logger))
+    graph.add_node(
+        "retrieve",
+        retrieve(
+            deps.store.as_retriever(search_kwargs={"k": RETRIEVE_TOP_K}),
+            deps.logger,
+        ),
+    )
     graph.add_node("preflight", preflight(toolkit, deps.logger))
     graph.add_node("investigate", investigate(deps.chat, toolkit.get_tools()))
     graph.add_node("tools", ToolNode(toolkit.get_tools()))

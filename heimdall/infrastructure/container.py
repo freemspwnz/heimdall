@@ -79,7 +79,7 @@ class Container:
     @cached_property
     def graph(self) -> Graph:
         deps = GraphDeps(
-            retriever=self.store,
+            store=self.store,
             embedder=self.embedder,
             chat=build_gigachat(self._settings, self._logger),
             docker=Docker(self._settings.docker_host, self._unix, self._logger),
