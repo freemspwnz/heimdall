@@ -14,6 +14,7 @@ from tests.support import (
     FakeDocker,
     FakeLoki,
     FakeVictoriaMetrics,
+    RecordingLogger,
     SilentLogger,
     classify_turn,
     diagnose_turn,
@@ -70,7 +71,7 @@ async def _next_hitl(gen: AsyncIterator[RunEvent]) -> RunEvent:
 
 @pytest.mark.asyncio
 async def test_ask_yields_report_without_hitl() -> None:
-    runner = LangGraphRunner(graph_without_proposal())
+    runner = LangGraphRunner(graph_without_proposal(), SilentLogger())
     events = [e async for e in runner.start("ping")]
     assert any(e.type == "report" and e.text for e in events)
     assert not any(e.type == "hitl" for e in events)
@@ -78,7 +79,7 @@ async def test_ask_yields_report_without_hitl() -> None:
 
 @pytest.mark.asyncio
 async def test_second_ask_while_busy_yields_busy() -> None:
-    runner = LangGraphRunner(graph_that_waits_on_hitl())
+    runner = LangGraphRunner(graph_that_waits_on_hitl(), SilentLogger())
     gen = runner.start("first")
     first = await gen.__anext__()
     while first.type != "hitl":
@@ -93,7 +94,7 @@ async def test_second_ask_while_busy_yields_busy() -> None:
 @pytest.mark.asyncio
 async def test_cancel_hitl_resumes_no_without_restart() -> None:
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker))
+    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
     gen = runner.start(POSTGRES_QUESTION)
     hitl = await _next_hitl(gen)
     assert hitl.action is not None
@@ -108,7 +109,7 @@ async def test_cancel_hitl_resumes_no_without_restart() -> None:
 async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
     """Consumer/task cancel while awaiting HITL Future → treat as no."""
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker))
+    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
     gen = runner.start(POSTGRES_QUESTION)
     hitl = await _next_hitl(gen)
     assert hitl.run_id is not None
@@ -132,3 +133,55 @@ async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
     first = await follow_up_gen.__anext__()
     assert first.type != "busy"
     await follow_up_gen.aclose()
+
+
+@pytest.mark.asyncio
+async def test_runner_logs_start_and_done() -> None:
+    logger = RecordingLogger()
+    runner = LangGraphRunner(graph_without_proposal(), logger)
+    events = [e async for e in runner.start("ping\nline")]
+    assert any(e.type == "report" for e in events)
+    assert any("ask start" in line and "ping line" in line for line in logger.lines)
+    assert any("ask done" in line and "run_id=" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_runner_logs_busy() -> None:
+    logger = RecordingLogger()
+    runner = LangGraphRunner(graph_that_waits_on_hitl(), logger)
+    gen = runner.start("first")
+    first = await gen.__anext__()
+    while first.type != "hitl":
+        first = await gen.__anext__()
+    busy = [e async for e in runner.start("second")]
+    assert busy[0].type == "busy"
+    assert any("ask busy" in line for line in logger.lines)
+    await runner.decide(first.run_id, False)
+    _ = [e async for e in gen]
+
+
+@pytest.mark.asyncio
+async def test_runner_logs_hitl_and_decide() -> None:
+    logger = RecordingLogger()
+    runner = LangGraphRunner(graph_with_restart(FakeDocker()), logger)
+    gen = runner.start(POSTGRES_QUESTION)
+    hitl = await _next_hitl(gen)
+    assert any(
+        "ask hitl" in line and "run_id=" in line and "gitea" in line
+        for line in logger.lines
+    )
+    result = await runner.decide(hitl.run_id, False)
+    assert result == "ok"
+    assert any(
+        "decide ok" in line and "accepted=False" in line for line in logger.lines
+    )
+    _ = [e async for e in gen]
+
+
+@pytest.mark.asyncio
+async def test_runner_logs_decide_unknown() -> None:
+    logger = RecordingLogger()
+    runner = LangGraphRunner(graph_without_proposal(), logger)
+    result = await runner.decide("missing", True)
+    assert result == "unknown"
+    assert any("decide unknown" in line for line in logger.lines)

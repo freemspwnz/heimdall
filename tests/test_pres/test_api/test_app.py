@@ -90,7 +90,7 @@ def graph_with_restart(docker: FakeDocker) -> Any:
 
 @pytest.mark.asyncio
 async def test_health() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal()))
+    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/health")
@@ -100,7 +100,7 @@ async def test_health() -> None:
 
 @pytest.mark.asyncio
 async def test_ask_sse_report() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal()))
+    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         async with client.stream("POST", "/v1/ask", json={"question": "ping"}) as resp:
@@ -115,7 +115,7 @@ async def test_ask_hitl_then_resume_yes() -> None:
     until the ask ASGI call finishes, so POST-from-inside-aiter_lines deadlocks.
     """
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker))
+    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
     app = _app(runner)
 
     async def resume_when_waiting() -> None:
@@ -153,7 +153,7 @@ async def test_ask_hitl_then_resume_yes() -> None:
 
 @pytest.mark.asyncio
 async def test_resume_unknown_run_returns_404() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal()))
+    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.post(
@@ -166,7 +166,7 @@ async def test_resume_unknown_run_returns_404() -> None:
 @pytest.mark.asyncio
 async def test_ask_disconnect_cancels_hitl() -> None:
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker))
+    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
     app = _app(runner)
 
     async def do_ask() -> None:
@@ -200,7 +200,7 @@ async def test_ask_disconnect_cancels_hitl() -> None:
 @pytest.mark.asyncio
 async def test_ingest_queues_job() -> None:
     scheduler = FakeScheduler(task_id="queued-1")
-    app = _app(LangGraphRunner(graph_without_proposal()), scheduler=scheduler)
+    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler)
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post("/v1/ingest")
@@ -212,7 +212,7 @@ async def test_ingest_queues_job() -> None:
 @pytest.mark.asyncio
 async def test_ingest_status_returns_result() -> None:
     scheduler = FakeScheduler(task_id="queued-1", count=3)
-    app = _app(LangGraphRunner(graph_without_proposal()), scheduler=scheduler)
+    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler)
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/v1/ingest/queued-1")

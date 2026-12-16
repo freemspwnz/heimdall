@@ -91,7 +91,7 @@ class Container:
             logger=self._logger,
         )
         raw = build_graph(deps=deps, checkpointer=self._checkpointer)
-        return LangGraphRunner(raw)
+        return LangGraphRunner(raw, self._logger)
 
     @cached_property
     def ingest_uc(self) -> Ingest:
