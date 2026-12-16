@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from langchain_core.documents import Document
 from langchain_text_splitters import (
     MarkdownHeaderTextSplitter,
@@ -10,7 +12,7 @@ from heimdall.application.protocols import Logger
 class MarkdownSplitter:
     _CHUNK_SIZE = 800
     _CHUNK_OVERLAP = 100
-    _HEADERS = (("##", "h2"), ("###", "h3"))
+    _HEADERS: ClassVar[list[tuple[str, str]]] = [("##", "h2"), ("###", "h3")]
 
     def __init__(self, logger: Logger) -> None:
         self._headers = MarkdownHeaderTextSplitter(
