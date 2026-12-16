@@ -3,7 +3,7 @@ import json
 from heimdall.application.protocols import HttpClient, Logger
 
 from .results import MetricsQueryResult
-from .utils import guard, http_fail, timeout, truncate_payload
+from .utils import guard, http_fail, log_tool, timeout, truncate_payload
 
 
 class VictoriaMetrics:
@@ -17,12 +17,14 @@ class VictoriaMetrics:
     async def query(self, query: str = "", job: str = "") -> MetricsQueryResult:
         metricsql = self._build_metricsql(query, job)
         if metricsql is None:
-            return MetricsQueryResult(
+            result = MetricsQueryResult(
                 ok=False,
                 query="",
                 job=job,
                 error="нужен query и/или job",
             )
+            log_tool(self._logger, "vm_query", result, query=query, job=job)
+            return result
 
         async def _run() -> MetricsQueryResult:
             url = f"{self._base_url}{self._QUERY_PATH}"
@@ -64,7 +66,9 @@ class VictoriaMetrics:
                     series=series,
                 )
 
-        return await guard(MetricsQueryResult, _run)
+        result = await guard(MetricsQueryResult, _run)
+        log_tool(self._logger, "vm_query", result, query=query, job=job)
+        return result
 
     @staticmethod
     def _build_metricsql(query: str, job: str) -> str | None:

@@ -11,7 +11,7 @@ from .results import (
     DockerPsResult,
     DockerRestartResult,
 )
-from .utils import guard, http_fail, timeout, truncate_payload
+from .utils import guard, http_fail, log_tool, timeout, truncate_payload
 
 
 class Docker:
@@ -51,7 +51,9 @@ class Docker:
                     summary += f", {unhealthy} unhealthy"
                 return DockerPsResult(ok=True, summary=summary, containers=containers)
 
-        return await guard(DockerPsResult, _run)
+        result = await guard(DockerPsResult, _run)
+        log_tool(self._logger, "docker_ps", result)
+        return result
 
     async def inspect(self, container: str) -> DockerInspectResult:
         async def _run() -> DockerInspectResult:
@@ -83,7 +85,9 @@ class Docker:
                     )
                 return self._parse_inspect(container, parsed)
 
-        return await guard(DockerInspectResult, _run)
+        result = await guard(DockerInspectResult, _run)
+        log_tool(self._logger, "docker_inspect", result, container=container)
+        return result
 
     @staticmethod
     def _parse_inspect(
@@ -182,15 +186,19 @@ class Docker:
                     lines=lines,
                 )
 
-        return await guard(DockerLogsResult, _run)
+        result = await guard(DockerLogsResult, _run)
+        log_tool(self._logger, "docker_logs", result, container=container, tail=tail)
+        return result
 
     async def restart(self, container: str) -> DockerRestartResult:
         if not container or container in NEVER_RESTART:
-            return DockerRestartResult(
+            result = DockerRestartResult(
                 ok=False,
                 container=container or "",
                 error=f"{container} restart is forbidden",
             )
+            log_tool(self._logger, "docker_restart", result, container=container or "")
+            return result
 
         async def _run() -> DockerRestartResult:
             url = self._engine_url(
@@ -211,7 +219,9 @@ class Docker:
                     summary=f"{container}: restart requested",
                 )
 
-        return await guard(DockerRestartResult, _run)
+        result = await guard(DockerRestartResult, _run)
+        log_tool(self._logger, "docker_restart", result, container=container)
+        return result
 
     @staticmethod
     def _parse_ps_item(item: object) -> ContainerInfo | None:

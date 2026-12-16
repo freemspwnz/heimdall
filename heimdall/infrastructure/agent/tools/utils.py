@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 
 from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import Logger
 from heimdall.infrastructure.aiohttp import build_timeout
 
 from ...constants import HTTP_TIMEOUT_SECONDS
@@ -18,6 +19,24 @@ def truncate_payload(text: str, max_lines: int = 100, max_chars: int = 4000) -> 
 
 def timeout(total: float | None = HTTP_TIMEOUT_SECONDS) -> object:
     return build_timeout(total=total)
+
+
+def log_tool(
+    logger: Logger,
+    name: str,
+    result: ToolResult,
+    **fields: object,
+) -> None:
+    extras = " ".join(
+        f"{key}={value}"
+        for key, value in fields.items()
+        if value is not None and value != ""
+    )
+    prefix = f"{name} {extras}".rstrip() if extras else name
+    if result.ok:
+        logger.info("{} ok {}", prefix, result.summary)
+    else:
+        logger.warning("{} failed {}", prefix, result.error or "unknown")
 
 
 async def guard[T: ToolResult](

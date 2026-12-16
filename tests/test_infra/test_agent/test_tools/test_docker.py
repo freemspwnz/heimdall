@@ -3,8 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import Logger
 from heimdall.infrastructure.agent.tools import Docker
-from tests.support import SilentLogger
+from tests.support import RecordingLogger, SilentLogger
 
 JsonBody = dict[str, object] | list[object]
 
@@ -24,8 +25,8 @@ def _response(status: int, body: JsonBody | str | bytes) -> MagicMock:
     return resp
 
 
-def _client(session: MagicMock) -> Docker:
-    return Docker("unix:///var/run/docker.sock", session, SilentLogger())
+def _client(session: MagicMock, logger: Logger | None = None) -> Docker:
+    return Docker("unix:///var/run/docker.sock", session, logger or SilentLogger())
 
 
 @pytest.mark.asyncio
@@ -206,3 +207,75 @@ async def test_docker_http_500_error_is_truncated() -> None:
     assert obs.error is not None
     assert len(obs.error) <= 4010
     assert "500" in obs.error
+
+
+@pytest.mark.asyncio
+async def test_docker_ps_logs_ok_summary() -> None:
+    session = MagicMock()
+    session.get = MagicMock(
+        return_value=_response(
+            200,
+            [
+                {
+                    "Names": ["/postgres"],
+                    "State": "running",
+                    "Status": "Up 6 days (healthy)",
+                }
+            ],
+        )
+    )
+    logger = RecordingLogger()
+    obs = await _client(session, logger).ps()
+    assert obs.ok is True
+    assert any("docker_ps" in line and "ok" in line for line in logger.lines)
+    assert any("1 containers" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_docker_inspect_logs_container() -> None:
+    body: dict[str, object] = {
+        "Name": "/vaultwarden",
+        "RestartCount": 0,
+        "State": {"Status": "running", "ExitCode": 0},
+    }
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(200, body))
+    logger = RecordingLogger()
+    await _client(session, logger).inspect("vaultwarden")
+    assert any(
+        "docker_inspect" in line and "vaultwarden" in line for line in logger.lines
+    )
+
+
+@pytest.mark.asyncio
+async def test_docker_logs_logs_container_and_tail() -> None:
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(200, "ready"))
+    logger = RecordingLogger()
+    await _client(session, logger).logs("postgres", tail=50)
+    assert any(
+        "docker_logs" in line and "postgres" in line and "tail=50" in line
+        for line in logger.lines
+    )
+
+
+@pytest.mark.asyncio
+async def test_docker_restart_logs_forbidden() -> None:
+    session = MagicMock()
+    logger = RecordingLogger()
+    obs = await _client(session, logger).restart("postgres")
+    assert obs.ok is False
+    assert any(
+        "docker_restart" in line and "postgres" in line and "failed" in line
+        for line in logger.lines
+    )
+
+
+@pytest.mark.asyncio
+async def test_docker_ps_logs_failure() -> None:
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(500, "engine down"))
+    logger = RecordingLogger()
+    obs = await _client(session, logger).ps()
+    assert obs.ok is False
+    assert any("docker_ps" in line and "failed" in line for line in logger.lines)

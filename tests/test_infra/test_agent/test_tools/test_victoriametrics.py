@@ -3,8 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import Logger
 from heimdall.infrastructure.agent.tools import VictoriaMetrics
-from tests.support import SilentLogger
+from tests.support import RecordingLogger, SilentLogger
 
 
 def _response(status: int, body: dict[str, object] | str) -> MagicMock:
@@ -17,8 +18,8 @@ def _response(status: int, body: dict[str, object] | str) -> MagicMock:
     return resp
 
 
-def _client(session: MagicMock) -> VictoriaMetrics:
-    return VictoriaMetrics("http://vm:8428", session, SilentLogger())
+def _client(session: MagicMock, logger: Logger | None = None) -> VictoriaMetrics:
+    return VictoriaMetrics("http://vm:8428", session, logger or SilentLogger())
 
 
 @pytest.mark.asyncio
@@ -114,3 +115,48 @@ async def test_vm_empty_result_is_ok() -> None:
     obs = await _client(session).query("pg_up")
     assert obs.ok is True
     assert obs.summary == "no data"
+
+
+@pytest.mark.asyncio
+async def test_vm_query_logs_args_and_ok() -> None:
+    body: dict[str, object] = {
+        "status": "success",
+        "data": {
+            "resultType": "vector",
+            "result": [
+                {
+                    "metric": {"__name__": "pg_up"},
+                    "value": [1710000000, "1"],
+                }
+            ],
+        },
+    }
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(200, body))
+    logger = RecordingLogger()
+    obs = await _client(session, logger).query(query="pg_up", job="postgres")
+    assert obs.ok is True
+    assert any(
+        "vm_query" in line and "pg_up" in line and "job=postgres" in line
+        for line in logger.lines
+    )
+    assert any("vm_query" in line and "ok" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_vm_query_logs_failure() -> None:
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(500, "boom"))
+    logger = RecordingLogger()
+    obs = await _client(session, logger).query("pg_up")
+    assert obs.ok is False
+    assert any("vm_query" in line and "failed" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_vm_query_logs_missing_args() -> None:
+    session = MagicMock()
+    logger = RecordingLogger()
+    obs = await _client(session, logger).query()
+    assert obs.ok is False
+    assert any("vm_query" in line and "failed" in line for line in logger.lines)

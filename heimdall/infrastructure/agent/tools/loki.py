@@ -5,7 +5,7 @@ from heimdall.application.protocols import HttpClient, Logger
 
 from ...constants import MAX_OBSERVATION_CHARS, MAX_OBSERVATION_LINES
 from .results import LokiQueryResult
-from .utils import guard, http_fail, timeout
+from .utils import guard, http_fail, log_tool, timeout
 
 _QUERY_LIMIT = MAX_OBSERVATION_LINES
 _LABEL_KEYS = ("container_name", "container", "service")
@@ -88,7 +88,16 @@ class Loki:
                     stream_count=stream_count,
                 )
 
-        return await guard(LokiQueryResult, _run)
+        result = await guard(LokiQueryResult, _run)
+        log_tool(
+            self._logger,
+            "loki_query",
+            result,
+            container=container,
+            filter=filter,
+            since=since,
+        )
+        return result
 
     @staticmethod
     def _build_logql(container: str, filter: str = "") -> str:

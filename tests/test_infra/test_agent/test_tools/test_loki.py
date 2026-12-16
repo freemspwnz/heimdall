@@ -3,9 +3,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from heimdall.application.exceptions import HttpError
+from heimdall.application.protocols import Logger
 from heimdall.infrastructure.agent.tools import Loki
 from heimdall.infrastructure.constants import MAX_OBSERVATION_LINES
-from tests.support import SilentLogger
+from tests.support import RecordingLogger, SilentLogger
 
 
 def _response(status: int, body: dict[str, object] | str) -> MagicMock:
@@ -18,8 +19,8 @@ def _response(status: int, body: dict[str, object] | str) -> MagicMock:
     return resp
 
 
-def _client(session: MagicMock) -> Loki:
-    return Loki("http://loki:3100", session, SilentLogger())
+def _client(session: MagicMock, logger: Logger | None = None) -> Loki:
+    return Loki("http://loki:3100", session, logger or SilentLogger())
 
 
 @pytest.mark.asyncio
@@ -135,3 +136,42 @@ async def test_loki_empty_streams_is_ok() -> None:
     obs = await _client(session).query("missing")
     assert obs.ok is True
     assert "no streams" in obs.summary
+
+
+@pytest.mark.asyncio
+async def test_loki_query_logs_args_and_ok() -> None:
+    body: dict[str, object] = {
+        "data": {
+            "result": [
+                {
+                    "stream": {"container_name": "postgres"},
+                    "values": [["1", "FATAL"]],
+                }
+            ]
+        }
+    }
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(200, body))
+    logger = RecordingLogger()
+    obs = await _client(session, logger).query(
+        "postgres", filter='|= "FATAL"', since="1h"
+    )
+    assert obs.ok is True
+    assert any(
+        "loki_query" in line
+        and "postgres" in line
+        and "since=1h" in line
+        and "FATAL" in line
+        for line in logger.lines
+    )
+    assert any("loki_query" in line and "ok" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_loki_query_logs_failure() -> None:
+    session = MagicMock()
+    session.get = MagicMock(return_value=_response(500, "nope"))
+    logger = RecordingLogger()
+    obs = await _client(session, logger).query("traefik")
+    assert obs.ok is False
+    assert any("loki_query" in line and "failed" in line for line in logger.lines)
