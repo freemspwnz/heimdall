@@ -38,8 +38,10 @@ CREATE EXTENSION vector;
 If you previously indexed with another embedder, drop the old table before re-ingest — vector dimensions differ:
 
 ```sql
-DROP TABLE IF EXISTS chunks;
+DROP TABLE IF EXISTS heimdall;
 ```
+
+On startup the store creates the `heimdall` table when missing and ignores «already exists», so a normal restart does not require a drop.
 
 Start the runtime and a Celery worker (ingest needs Redis + worker), then open the client REPL:
 
@@ -99,6 +101,8 @@ The compose file joins an **external** network (`HEIMDALL_NETWORK`, default `mon
 
 **Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers`. Set `slim` if you use `EMBEDDER=gigachat`.
 
+**Build proxy:** Compose passes `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the `uv sync` build stages. Set them in the shell or project `.env` when the build host cannot reach PyPI directly.
+
 **HF cache:** `./data/hf` → `/data/hf` (`HF_HOME`). The `data/` tree is gitignored.
 
 ```bash
@@ -111,8 +115,8 @@ ingest
 **Pull from GHCR** (images publish on `v*` tags):
 
 ```bash
-docker pull ghcr.io/freemspwnz/heimdall:v0.5.1-embeddings
-docker pull ghcr.io/freemspwnz/heimdall:v0.5.1-slim
+docker pull ghcr.io/freemspwnz/heimdall:v0.6.1-embeddings
+docker pull ghcr.io/freemspwnz/heimdall:v0.6.1-slim
 docker pull ghcr.io/freemspwnz/heimdall:embeddings
 docker pull ghcr.io/freemspwnz/heimdall:latest   # slim only
 ```

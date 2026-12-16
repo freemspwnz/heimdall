@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1]
+
+### Fixed
+
+- Compose / Dockerfile forward `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into `uv sync` stages so image builds work behind a proxy
+- Opening the pgvector store no longer fails when the `heimdall` table already exists
+
 ## [0.6.0]
 
 ### Breaking
