@@ -26,13 +26,9 @@ class retrieve:
 
     async def _search(self, state: GraphState) -> StateUpdate:
         try:
-            raw = await self._retriever.ainvoke(state["question"])
+            documents = await self._retriever.ainvoke(state["question"])
         except EmbeddingsUnavailable:
-            raw = []
-        documents = [
-            Document(page_content=doc.page_content, metadata=dict(doc.metadata))
-            for doc in raw
-        ]
+            documents = []
         return self._log_sources(self._logger, {"documents": documents})
 
     @staticmethod

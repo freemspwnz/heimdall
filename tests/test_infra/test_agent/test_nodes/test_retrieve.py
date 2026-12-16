@@ -80,6 +80,11 @@ async def _stored() -> RecordingStore:
     return store
 
 
+def _doc_views(docs: object) -> list[tuple[str, dict[str, object]]]:
+    assert isinstance(docs, list)
+    return [(doc.page_content, dict(doc.metadata)) for doc in docs]
+
+
 @pytest.mark.asyncio
 async def test_reads_files_in_order_without_search(
     monkeypatch: pytest.MonkeyPatch,
@@ -163,12 +168,11 @@ async def test_no_loaded_file_searches(
     store = await _stored()
     update = await retrieve(store.as_retriever(), SilentLogger())(_state(runbooks))
     assert store.searches == 1
-    assert update["documents"] == [
-        Document(
-            page_content="from store",
-            metadata={"source": "runbooks/store.md"},
-        ),
+    assert _doc_views(update["documents"]) == [
+        ("from store", {"source": "runbooks/store.md"}),
     ]
+    docs = update["documents"]
+    assert isinstance(docs, list) and docs and docs[0].id is not None
 
 
 @pytest.mark.asyncio
@@ -180,12 +184,11 @@ async def test_missing_key_searches(
     store = await _stored()
     update = await retrieve(store.as_retriever(), SilentLogger())(_state(omit=True))
     assert store.searches == 1
-    assert update["documents"] == [
-        Document(
-            page_content="from store",
-            metadata={"source": "runbooks/store.md"},
-        ),
+    assert _doc_views(update["documents"]) == [
+        ("from store", {"source": "runbooks/store.md"}),
     ]
+    docs = update["documents"]
+    assert isinstance(docs, list) and docs and docs[0].id is not None
 
 
 @pytest.mark.asyncio

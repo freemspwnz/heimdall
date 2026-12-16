@@ -32,7 +32,7 @@ class preflight:
 
             for kind, body_lines in jobs:
                 if kind == "unclosed" or body_lines is None:
-                    self._logger.warning("bad heimdall-calls fence in chunk")
+                    self._logger.warning("bad heimdall-calls fence in document")
                     continue
                 for line in body_lines:
                     parsed = self._parse_call_line(line)
