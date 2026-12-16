@@ -89,11 +89,19 @@ async def test_reads_files_in_order_without_search(
     (tmp_path / "delta.md").write_text("delta body", encoding="utf-8")
     (tmp_path / "alpha.md").write_text("alpha body", encoding="utf-8")
     store = await _stored()
-    update = await retrieve(store, SilentLogger())(_state(["delta.md", "alpha.md"]))
+    update = await retrieve(store.as_retriever(), SilentLogger())(
+        _state(["delta.md", "alpha.md"])
+    )
     assert store.searches == 0
-    assert update["retrieved_chunks"] == [
-        {"text": "delta body", "source": "runbooks/delta.md", "from_disk": True},
-        {"text": "alpha body", "source": "runbooks/alpha.md", "from_disk": True},
+    assert update["documents"] == [
+        Document(
+            page_content="delta body",
+            metadata={"source": "runbooks/delta.md", "from_disk": True},
+        ),
+        Document(
+            page_content="alpha body",
+            metadata={"source": "runbooks/alpha.md", "from_disk": True},
+        ),
     ]
 
 
@@ -105,7 +113,7 @@ async def test_bad_name_and_missing_file_keep_the_rest(
     _patch(monkeypatch, tmp_path)
     (tmp_path / "alpha.md").write_text("alpha body", encoding="utf-8")
     store = await _stored()
-    update = await retrieve(store, SilentLogger())(
+    update = await retrieve(store.as_retriever(), SilentLogger())(
         _state(
             [
                 "../inventory.md",
@@ -118,8 +126,11 @@ async def test_bad_name_and_missing_file_keep_the_rest(
         )
     )
     assert store.searches == 0
-    assert update["retrieved_chunks"] == [
-        {"text": "alpha body", "source": "runbooks/alpha.md", "from_disk": True},
+    assert update["documents"] == [
+        Document(
+            page_content="alpha body",
+            metadata={"source": "runbooks/alpha.md", "from_disk": True},
+        ),
     ]
 
 
@@ -131,10 +142,13 @@ async def test_empty_file_counts_as_read(
     _patch(monkeypatch, tmp_path)
     (tmp_path / "empty.md").write_text("", encoding="utf-8")
     store = await _stored()
-    update = await retrieve(store, SilentLogger())(_state(["empty.md"]))
+    update = await retrieve(store.as_retriever(), SilentLogger())(_state(["empty.md"]))
     assert store.searches == 0
-    assert update["retrieved_chunks"] == [
-        {"text": "", "source": "runbooks/empty.md", "from_disk": True},
+    assert update["documents"] == [
+        Document(
+            page_content="",
+            metadata={"source": "runbooks/empty.md", "from_disk": True},
+        ),
     ]
 
 
@@ -147,10 +161,13 @@ async def test_no_loaded_file_searches(
 ) -> None:
     _patch(monkeypatch, tmp_path)
     store = await _stored()
-    update = await retrieve(store, SilentLogger())(_state(runbooks))
+    update = await retrieve(store.as_retriever(), SilentLogger())(_state(runbooks))
     assert store.searches == 1
-    assert update["retrieved_chunks"] == [
-        {"text": "from store", "source": "runbooks/store.md"},
+    assert update["documents"] == [
+        Document(
+            page_content="from store",
+            metadata={"source": "runbooks/store.md"},
+        ),
     ]
 
 
@@ -161,10 +178,13 @@ async def test_missing_key_searches(
 ) -> None:
     _patch(monkeypatch, tmp_path)
     store = await _stored()
-    update = await retrieve(store, SilentLogger())(_state(omit=True))
+    update = await retrieve(store.as_retriever(), SilentLogger())(_state(omit=True))
     assert store.searches == 1
-    assert update["retrieved_chunks"] == [
-        {"text": "from store", "source": "runbooks/store.md"},
+    assert update["documents"] == [
+        Document(
+            page_content="from store",
+            metadata={"source": "runbooks/store.md"},
+        ),
     ]
 
 
@@ -175,8 +195,8 @@ async def test_embeddings_down_on_search_returns_empty(
 ) -> None:
     _patch(monkeypatch, tmp_path)
     store = RecordingStore(DownEmbedder())
-    update = await retrieve(store, SilentLogger())(_state([]))
-    assert update["retrieved_chunks"] == []
+    update = await retrieve(store.as_retriever(), SilentLogger())(_state([]))
+    assert update["documents"] == []
 
 
 @pytest.mark.asyncio
@@ -187,10 +207,13 @@ async def test_loaded_file_does_not_need_embeddings(
     _patch(monkeypatch, tmp_path)
     (tmp_path / "alpha.md").write_text("alpha body", encoding="utf-8")
     store = RecordingStore()
-    update = await retrieve(store, SilentLogger())(_state(["alpha.md"]))
+    update = await retrieve(store.as_retriever(), SilentLogger())(_state(["alpha.md"]))
     assert store.searches == 0
-    assert update["retrieved_chunks"] == [
-        {"text": "alpha body", "source": "runbooks/alpha.md", "from_disk": True},
+    assert update["documents"] == [
+        Document(
+            page_content="alpha body",
+            metadata={"source": "runbooks/alpha.md", "from_disk": True},
+        ),
     ]
 
 
@@ -202,7 +225,7 @@ async def test_search_runtime_error_propagates(
     _patch(monkeypatch, tmp_path)
     store = RecordingStore(BoomEmbedder())
     with pytest.raises(RuntimeError, match="boom"):
-        await retrieve(store, SilentLogger())(_state([]))
+        await retrieve(store.as_retriever(), SilentLogger())(_state([]))
 
 
 @pytest.mark.asyncio
@@ -212,7 +235,7 @@ async def test_cancelled_search_propagates(
 ) -> None:
     _patch(monkeypatch, tmp_path)
     with pytest.raises(asyncio.CancelledError):
-        await retrieve(CancelSearch(), SilentLogger())(_state([]))
+        await retrieve(CancelSearch().as_retriever(), SilentLogger())(_state([]))
 
 
 @pytest.mark.asyncio
@@ -223,7 +246,7 @@ async def test_retrieve_logs_question_and_source_names(
     _patch(monkeypatch, tmp_path)
     (tmp_path / "alpha.md").write_text("alpha body", encoding="utf-8")
     recorded = RecordingLogger()
-    await retrieve(RecordingStore(), recorded)(_state(["alpha.md"]))
+    await retrieve(RecordingStore().as_retriever(), recorded)(_state(["alpha.md"]))
     assert recorded.lines == [
         "question что с alpha?",
         "sources=runbooks/alpha.md",

@@ -126,7 +126,7 @@ class LangGraphRunner:
         return GraphState(
             question=question,
             messages=[],
-            retrieved_chunks=[],
+            documents=[],
             hypothesis=None,
             confidence=None,
             investigate_rounds=0,

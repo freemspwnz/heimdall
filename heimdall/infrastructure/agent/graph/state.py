@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from typing import Annotated, Any, TypedDict
 
+from langchain_core.documents import Document
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 
@@ -13,7 +14,7 @@ StateUpdate = dict[str, object]
 
 class GraphState(TypedDict):
     question: str
-    retrieved_chunks: list[dict[str, object]]
+    documents: list[Document]
     messages: Annotated[Sequence[BaseMessage], add_messages]
     hypothesis: str | None
     confidence: float | None

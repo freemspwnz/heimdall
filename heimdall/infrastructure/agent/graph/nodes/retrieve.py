@@ -1,4 +1,5 @@
-from langchain_core.vectorstores import VectorStore
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
 
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.application.protocols import Logger
@@ -9,7 +10,7 @@ from ..state import GraphState, StateUpdate
 class retrieve:
     def __init__(
         self,
-        retriever: VectorStore,
+        retriever: BaseRetriever,
         logger: Logger,
     ) -> None:
         self._retriever = retriever
@@ -20,33 +21,27 @@ class retrieve:
         self._logger.info("question {}", question.replace("\n", " "))
         loaded = self._read_runbooks(state.get("runbooks"))
         if loaded:
-            return self._log_sources(self._logger, {"retrieved_chunks": loaded})
+            return self._log_sources(self._logger, {"documents": loaded})
         return await self._search(state)
 
     async def _search(self, state: GraphState) -> StateUpdate:
         try:
-            documents = await self._retriever.asimilarity_search(
-                query=state["question"],
-            )
+            raw = await self._retriever.ainvoke(state["question"])
         except EmbeddingsUnavailable:
-            documents = []
-        return self._log_sources(
-            self._logger,
-            {
-                "retrieved_chunks": [
-                    {"text": doc.page_content, "source": doc.metadata.get("source")}
-                    for doc in documents
-                ]
-            },
-        )
+            raw = []
+        documents = [
+            Document(page_content=doc.page_content, metadata=dict(doc.metadata))
+            for doc in raw
+        ]
+        return self._log_sources(self._logger, {"documents": documents})
 
     @staticmethod
-    def _read_runbooks(raw: object) -> list[dict[str, object]]:
+    def _read_runbooks(raw: object) -> list[Document]:
         from ...paths import RUNBOOKS_DIR
 
         if not isinstance(raw, list):
             return []
-        loaded: list[dict[str, object]] = []
+        loaded: list[Document] = []
         seen: set[str] = set()
         for item in raw:
             if (
@@ -61,24 +56,26 @@ class retrieve:
             except (OSError, UnicodeError):
                 continue
             loaded.append(
-                {
-                    "text": text,
-                    "source": f"runbooks/{item}",
-                    "from_disk": True,
-                }
+                Document(
+                    page_content=text,
+                    metadata={
+                        "source": f"runbooks/{item}",
+                        "from_disk": True,
+                    },
+                )
             )
         return loaded
 
     @staticmethod
     def _log_sources(logger: Logger, update: StateUpdate) -> StateUpdate:
-        chunks = update.get("retrieved_chunks") or []
+        docs = update.get("documents") or []
         names: list[str] = []
         seen: set[str] = set()
-        if isinstance(chunks, list):
-            for chunk in chunks:
-                if not isinstance(chunk, dict):
+        if isinstance(docs, list):
+            for doc in docs:
+                if not isinstance(doc, Document):
                     continue
-                source = chunk.get("source")
+                source = doc.metadata.get("source")
                 if isinstance(source, str) and source and source not in seen:
                     seen.add(source)
                     names.append(source)
