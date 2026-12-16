@@ -40,15 +40,22 @@ class IngestTask(Task[[], int]):
         return self._logger
 
     async def _run(self) -> int:
-        async with open_pgvectorstore(
-            self.settings.postgres_dsn, self.embedder, self.logger
-        ) as store:
-            return await Ingest(
-                Path(self.settings.knowledge_dir),
-                store,
-                MarkdownSplitter(self.logger),
-                self.logger,
-            )()
+        self.logger.info("ingest task start")
+        try:
+            async with open_pgvectorstore(
+                self.settings.postgres_dsn, self.embedder, self.logger
+            ) as store:
+                count = await Ingest(
+                    Path(self.settings.knowledge_dir),
+                    store,
+                    MarkdownSplitter(self.logger),
+                    self.logger,
+                )()
+        except Exception:
+            self.logger.exception("ingest task failed")
+            raise
+        self.logger.info("ingest task done count={}", count)
+        return count
 
 
 @app.task(base=IngestTask, bind=True, name="heimdall.ingest_knowledge")
