@@ -49,8 +49,25 @@ async def ingest_knowledge(
 async def ingest_status(
     task_id: str,
     scheduler: SchedulerDep,
+    logger: LoggerDep,
 ) -> TaskResult:
     status = scheduler.get_ingest_status(task_id)
+    if status.status == "failure":
+        logger.warning(
+            "ingest status task_id={} status=failure error={}",
+            task_id,
+            status.error,
+        )
+    elif status.status == "success":
+        logger.info(
+            "ingest status task_id={} status=success count={}",
+            task_id,
+            status.count,
+        )
+    elif status.status == "started":
+        logger.info("ingest status task_id={} status=started", task_id)
+    else:
+        logger.debug("ingest status task_id={} status=pending", task_id)
     return status
 
 

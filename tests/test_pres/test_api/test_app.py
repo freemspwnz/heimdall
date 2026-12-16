@@ -16,6 +16,7 @@ from tests.support import (
     FakeDocker,
     FakeLoki,
     FakeVictoriaMetrics,
+    RecordingLogger,
     SilentLogger,
     classify_turn,
     diagnose_turn,
@@ -26,9 +27,18 @@ from tests.support import (
 
 
 class FakeScheduler:
-    def __init__(self, task_id: str = "test-task-id", count: int = 1) -> None:
+    def __init__(
+        self,
+        task_id: str = "test-task-id",
+        count: int = 1,
+        *,
+        status: str = "success",
+        error: str | None = None,
+    ) -> None:
         self.task_id = task_id
         self.count = count
+        self.status = status
+        self.error = error
         self.calls = 0
 
     def enqueue_ingest(self) -> str:
@@ -36,7 +46,13 @@ class FakeScheduler:
         return self.task_id
 
     def get_ingest_status(self, task_id: str) -> TaskResult:
-        return TaskResult(task_id, "success", count=self.count)
+        if self.status == "success":
+            return TaskResult(task_id, "success", count=self.count)
+        if self.status == "failure":
+            return TaskResult(task_id, "failure", error=self.error)
+        if self.status == "started":
+            return TaskResult(task_id, "started")
+        return TaskResult(task_id, "pending")
 
 
 POSTGRES_QUESTION = "Что с postgres?"
@@ -61,13 +77,14 @@ def _app(
     graph: LangGraphRunner,
     *,
     scheduler: FakeScheduler | None = None,
+    logger: SilentLogger | RecordingLogger | None = None,
 ) -> Any:
     return create_app(
         deps=FastAPIDeps(
             decide=Decide(graph),
             investigate=Investigate(graph),
             scheduler=scheduler or FakeScheduler(),
-            logger=SilentLogger(),
+            logger=logger or SilentLogger(),
         )
     )
 
@@ -214,8 +231,11 @@ async def test_ingest_queues_job() -> None:
 @pytest.mark.asyncio
 async def test_ingest_status_returns_result() -> None:
     scheduler = FakeScheduler(task_id="queued-1", count=3)
+    logger = RecordingLogger()
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler
+        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        scheduler=scheduler,
+        logger=logger,
     )
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -227,3 +247,48 @@ async def test_ingest_status_returns_result() -> None:
         "count": 3,
         "error": None,
     }
+    assert any(
+        "ingest status" in line
+        and "queued-1" in line
+        and "success" in line
+        and "count=3" in line
+        for line in logger.lines
+    )
+
+
+@pytest.mark.asyncio
+async def test_ingest_status_logs_failure() -> None:
+    scheduler = FakeScheduler(
+        task_id="queued-1", status="failure", error="knowledge empty"
+    )
+    logger = RecordingLogger()
+    app = _app(
+        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        scheduler=scheduler,
+        logger=logger,
+    )
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/v1/ingest/queued-1")
+    assert response.status_code == 200
+    assert response.json()["status"] == "failure"
+    assert any(
+        "ingest status" in line and "failure" in line and "knowledge empty" in line
+        for line in logger.lines
+    )
+
+
+@pytest.mark.asyncio
+async def test_ingest_status_logs_started() -> None:
+    scheduler = FakeScheduler(task_id="queued-1", status="started")
+    logger = RecordingLogger()
+    app = _app(
+        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        scheduler=scheduler,
+        logger=logger,
+    )
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/v1/ingest/queued-1")
+    assert response.json()["status"] == "started"
+    assert any("ingest status" in line and "started" in line for line in logger.lines)
