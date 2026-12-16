@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable, KnowledgeUnavailable
 from heimdall.application.use_cases import Ingest
+from heimdall.infrastructure.agent.embedders import RAGFakeEmbedder
 from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
@@ -29,10 +30,10 @@ class _UnavailableEmbedder(Embeddings):
 
 @pytest.mark.asyncio
 async def test_ingest_knowledge_retrieves_tunnel_runbook() -> None:
-    store = memory_store()
+    store = memory_store(RAGFakeEmbedder())
     count = await _ingest(KNOWLEDGE_DIR, store)()
     assert count > 0
-    hits = await store.asimilarity_search(TUNNEL_QUERY, k=8)
+    hits = await store.asimilarity_search(TUNNEL_QUERY)
     blob = " ".join(hit.page_content for hit in hits)
     assert "3x-ui" in blob
 

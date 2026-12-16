@@ -43,12 +43,11 @@ class IngestTask(Task[[], int]):
         async with open_pgvectorstore(
             self.settings.postgres_dsn, self.embedder, self.logger
         ) as store:
-            logger = self.logger
             return await Ingest(
                 Path(self.settings.knowledge_dir),
                 store,
-                MarkdownSplitter(logger),
-                logger,
+                MarkdownSplitter(self.logger),
+                self.logger,
             )()
 
 

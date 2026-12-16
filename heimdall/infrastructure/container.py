@@ -88,19 +88,18 @@ class Container:
             vm=VictoriaMetrics(
                 self._settings.victoriametrics_url, self._http, self._logger
             ),
-            logger=self.logger,
+            logger=self._logger,
         )
         raw = build_graph(deps=deps, checkpointer=self._checkpointer)
         return LangGraphRunner(raw)
 
     @cached_property
     def ingest_uc(self) -> Ingest:
-        logger = self.logger
         return Ingest(
             Path(self._settings.knowledge_dir),
             self.store,
-            MarkdownSplitter(logger),
-            logger,
+            MarkdownSplitter(self._logger),
+            self._logger,
         )
 
     @cached_property
