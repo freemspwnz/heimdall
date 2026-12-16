@@ -1,6 +1,6 @@
 from ..state import GraphState
 from .sections import (
-    chunks,
+    documents,
     execution,
     facts,
     hypothesis,
@@ -15,7 +15,7 @@ from .sections import (
 def investigate_context(state: GraphState) -> str:
     return pack(
         question(state),
-        chunks(state),
+        documents(state),
         notes(state),
         hypothesis(state),
     )
@@ -24,7 +24,7 @@ def investigate_context(state: GraphState) -> str:
 def diagnose_context(state: GraphState) -> str:
     return pack(
         question(state),
-        chunks(state),
+        documents(state),
         facts(state, mode="full"),
         notes(state),
     )
@@ -33,7 +33,7 @@ def diagnose_context(state: GraphState) -> str:
 def propose_context(state: GraphState) -> str:
     return pack(
         question(state),
-        chunks(state),
+        documents(state),
         facts(state, mode="full"),
         hypothesis(state),
         report(state),
@@ -44,7 +44,7 @@ def propose_context(state: GraphState) -> str:
 def answer_context(state: GraphState) -> str:
     return pack(
         question(state),
-        chunks(state),
+        documents(state),
         facts(state, mode="index"),
         notes(state),
     )

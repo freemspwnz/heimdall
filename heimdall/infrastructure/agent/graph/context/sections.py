@@ -1,5 +1,6 @@
 from typing import Literal
 
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
 
 from ...tools import ToolResult
@@ -17,15 +18,17 @@ def question(state: GraphState) -> str:
     return f"Вопрос: {state['question']}"
 
 
-def chunks(state: GraphState) -> str:
-    items = state.get("retrieved_chunks") or []
+def documents(state: GraphState) -> str:
+    items = state.get("documents") or []
     if not items:
         body = "Runbook-и недоступны, опирайся только на факты из инструментов."
     else:
-        body = "\n".join(
-            f"[{_text(chunk.get('source'))}] {_text(chunk.get('text'))}"
-            for chunk in items
-        )
+        parts: list[str] = []
+        for doc in items:
+            if isinstance(doc, Document):
+                source = _text(doc.metadata.get("source"))
+                parts.append(f"[{source}] {doc.page_content}")
+        body = "\n".join(parts)
     return f"Знания из инвентаря и runbook:\n{body}"
 
 

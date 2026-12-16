@@ -11,7 +11,7 @@ from tests.support import tool_call
 def _base_state(**overrides: object) -> GraphState:
     state: GraphState = {
         "question": "какие сервисы видишь?",
-        "retrieved_chunks": [],
+        "documents": [],
         "messages": [],
         "hypothesis": None,
         "confidence": None,

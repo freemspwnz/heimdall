@@ -68,7 +68,7 @@ def _logs_messages(target: str) -> list[BaseMessage]:
 def _state(messages: list[BaseMessage]) -> GraphState:
     return {
         "question": "what about gitea",
-        "retrieved_chunks": [],
+        "documents": [],
         "messages": messages,
         "hypothesis": None,
         "confidence": 0.9,

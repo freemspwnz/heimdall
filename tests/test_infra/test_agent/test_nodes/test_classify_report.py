@@ -11,6 +11,7 @@ from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.graph.utils import COVERAGE_NOTE
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from tests.support import RecordingLogger, SilentLogger
 
@@ -22,7 +23,7 @@ def _classify(chat: object, logger: object | None = None) -> classify:
 def _base_state(**overrides: object) -> GraphState:
     state: GraphState = {
         "question": "какие сервисы видишь?",
-        "retrieved_chunks": [],
+        "documents": [],
         "messages": [],
         "hypothesis": None,
         "confidence": None,
@@ -148,8 +149,11 @@ async def test_answer_writes_report_from_notes() -> None:
     update = await node(
         _base_state(
             investigation_notes="Вижу postgres и loki.",
-            retrieved_chunks=[
-                {"source": "inventory.md", "text": "сервисы: postgres, loki"}
+            documents=[
+                Document(
+                    page_content="сервисы: postgres, loki",
+                    metadata={"source": "inventory.md"},
+                )
             ],
         )
     )
