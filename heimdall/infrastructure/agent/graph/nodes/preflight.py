@@ -1,3 +1,4 @@
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.tools import BaseToolkit
 
@@ -14,19 +15,20 @@ class preflight:
         )
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        chunks_out: list[dict[str, object]] = []
+        docs_out: list[Document] = []
         planned: list[ToolCall] = []
 
-        for chunk in state.get("retrieved_chunks") or []:
-            if not isinstance(chunk, dict):
+        for doc in state.get("documents") or []:
+            if not isinstance(doc, Document):
                 continue
-            text = chunk.get("text")
-            if not isinstance(text, str) or chunk.get("from_disk") is not True:
-                chunks_out.append(dict(chunk))
+            if doc.metadata.get("from_disk") is not True:
+                docs_out.append(doc)
                 continue
 
-            stripped, jobs = self._scan_fences(text)
-            chunks_out.append({**chunk, "text": stripped})
+            stripped, jobs = self._scan_fences(doc.page_content)
+            docs_out.append(
+                Document(page_content=stripped, metadata=dict(doc.metadata))
+            )
 
             for kind, body_lines in jobs:
                 if kind == "unclosed" or body_lines is None:
@@ -50,7 +52,7 @@ class preflight:
                         }
                     )
 
-        update: StateUpdate = {"retrieved_chunks": chunks_out}
+        update: StateUpdate = {"documents": docs_out}
         if planned:
             update["messages"] = [self._preflight_ai(planned)]
         return update

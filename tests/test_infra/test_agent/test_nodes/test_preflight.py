@@ -6,6 +6,7 @@ from heimdall.infrastructure.agent.tools.toolkit import (
     LOKI_QUERY,
     VM_QUERY,
 )
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from tests.support import PROJECT_ROOT, RecordingLogger, SilentLogger
 
@@ -29,12 +30,12 @@ class FakeToolkit:
 
 
 def _state(*, text: str, from_disk: bool = True) -> dict:
-    chunk: dict[str, object] = {"text": text, "source": "runbooks/x.md"}
+    metadata: dict[str, object] = {"source": "runbooks/x.md"}
     if from_disk:
-        chunk["from_disk"] = True
+        metadata["from_disk"] = True
     return {
         "question": "q",
-        "retrieved_chunks": [chunk],
+        "documents": [Document(page_content=text, metadata=metadata)],
         "messages": [],
     }
 
@@ -62,9 +63,11 @@ async def test_closed_fence_runs_and_strips() -> None:
 
     result = await node(state)
 
-    chunk = result["retrieved_chunks"][0]
-    assert "heimdall-calls" not in chunk["text"]
-    assert chunk["text"] == "before\nafter"
+    doc = result["documents"][0]
+    assert isinstance(doc, Document)
+    assert "heimdall-calls" not in doc.page_content
+    assert doc.page_content == "before\nafter"
+    assert doc.metadata.get("from_disk") is True
     calls = _planned_calls(result)
     assert [call["id"] for call in calls] == ["preflight-1", "preflight-2"]
     assert calls[1]["args"] == {"container": "postgres"}
@@ -89,7 +92,7 @@ async def test_multiple_closed_fences_run_top_to_bottom() -> None:
 
     result = await node(state)
 
-    assert result["retrieved_chunks"][0]["text"] == "before\nbetween\nafter"
+    assert result["documents"][0].page_content == "before\nbetween\nafter"
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == [
         "docker_inspect",
@@ -131,7 +134,7 @@ async def test_empty_closed_fence_strips_without_calls() -> None:
 
     result = await node(_state(text="before\n```heimdall-calls\n\n```\nafter"))
 
-    assert result["retrieved_chunks"][0]["text"] == "before\nafter"
+    assert result["documents"][0].page_content == "before\nafter"
     assert "messages" not in result
 
 
@@ -142,7 +145,7 @@ async def test_unclosed_eof_logs_warning_keeps_text() -> None:
 
     result = await node(_state(text=text))
 
-    assert result["retrieved_chunks"][0]["text"] == text
+    assert result["documents"][0].page_content == text
     assert "messages" not in result
     assert any("bad heimdall-calls fence" in line for line in logger.lines)
 
@@ -166,7 +169,7 @@ async def test_unclosed_then_closed_via_new_opener() -> None:
     assert any("bad heimdall-calls fence" in line for line in logger.lines)
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
-    assert result["retrieved_chunks"][0]["text"] == (
+    assert result["documents"][0].page_content == (
         "```heimdall-calls\ndocker_inspect container=ignored"
     )
 
@@ -189,7 +192,7 @@ async def test_without_from_disk_ignores_fence() -> None:
     result = await node(_state(text=text, from_disk=False))
 
     assert "messages" not in result
-    assert result["retrieved_chunks"][0]["text"] == text
+    assert result["documents"][0].page_content == text
 
 
 async def test_info_string_is_not_opener() -> None:
@@ -199,7 +202,7 @@ async def test_info_string_is_not_opener() -> None:
     result = await node(_state(text=text))
 
     assert "messages" not in result
-    assert result["retrieved_chunks"][0]["text"] == text
+    assert result["documents"][0].page_content == text
 
 
 async def test_unknown_tool_is_skipped() -> None:
