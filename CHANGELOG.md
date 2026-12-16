@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0]
+
+### Added
+
+- `Splitter` protocol and `MarkdownSplitter` (`langchain-text-splitters`: header split on `##`/`###` plus recursive 800/100) wired into ingest via container and Celery
+- Graph context packed as per-node views (`graph/context/sections.py` + named views) instead of a shared profile switch
+
+### Changed
+
+- Retrieve stores hits as LangChain `Document`s; knowledge context and preflight fences read `page_content` / `metadata` from documents
+- Retrieve goes through `VectorStore.as_retriever` instead of calling similarity search on the store directly
+- Knowledge ingest no longer uses the domain markdown chunker / `Chunk` model
+
+### Fixed
+
+- Retriever `Document` ids are preserved (tests assert content/metadata rather than dropping ids)
+- Markdown headers stay in chunk `page_content` (`strip_headers=False`) so inventory/runbook headings remain in embeddings and prompts
+
 ## [0.6.1]
 
 ### Fixed
