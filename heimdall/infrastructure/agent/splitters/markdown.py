@@ -34,7 +34,7 @@ class MarkdownSplitter:
             else:
                 chunks.append(doc)
         chunks = [d for d in chunks if d.page_content.strip()]
-        self._logger.info(
+        self._logger.debug(
             "split header_docs={} chunks={}",
             len(header_docs),
             len(chunks),

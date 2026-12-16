@@ -50,7 +50,7 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
     def add_documents(
         self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
     ) -> list[str]:
-        self._logger.info("vector add count={}", len(documents))
+        self._logger.debug("vector add count={}", len(documents))
         try:
             return super().add_documents(documents, ids=ids, **kwargs)
         except Exception:
@@ -60,7 +60,7 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
     async def aadd_documents(
         self, documents: list[Document], ids: list[str] | None = None, **kwargs: Any
     ) -> list[str]:
-        self._logger.info("vector add count={}", len(documents))
+        self._logger.debug("vector add count={}", len(documents))
         try:
             return await super().aadd_documents(documents, ids=ids, **kwargs)
         except Exception:
@@ -73,7 +73,7 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
         k: int = 4,
         filter: Callable[[Document], bool] | None = None,
     ) -> list[tuple[Document, float, list[float]]]:
-        self._logger.info("vector search with score by vector k={}", k)
+        self._logger.debug("vector search with score by vector k={}", k)
         try:
             docs = super()._similarity_search_with_score_by_vector(
                 embedding, k=k, filter=filter
@@ -81,7 +81,7 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
         except Exception:
             self._logger.exception("vector search with score by vector failed")
             raise
-        self._logger.info("vector search with score by vector hits={}", len(docs))
+        self._logger.debug("vector search with score by vector hits={}", len(docs))
         return docs
 
     def max_marginal_relevance_search_by_vector(
@@ -94,7 +94,7 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
         filter: Callable[[Document], bool] | None = None,
         **kwargs: Any,
     ) -> list[Document]:
-        self._logger.info("vector max marginal relevance search by vector k={}", k)
+        self._logger.debug("vector max marginal relevance search by vector k={}", k)
         try:
             docs = super().max_marginal_relevance_search_by_vector(
                 embedding,
@@ -107,11 +107,11 @@ class LCInMemoryVectorStore(InMemoryVectorStore):
         except Exception:
             self._logger.exception("vector max marginal relevance search failed")
             raise
-        self._logger.info("vector max marginal relevance search hits={}", len(docs))
+        self._logger.debug("vector max marginal relevance search hits={}", len(docs))
         return docs
 
     def delete(self, ids: Sequence[str] | None = None, **kwargs: Any) -> None:
-        self._logger.info("vector delete count={}", len(ids) if ids is not None else 0)
+        self._logger.debug("vector delete count={}", len(ids) if ids is not None else 0)
         try:
             super().delete(ids=ids, **kwargs)
         except Exception:

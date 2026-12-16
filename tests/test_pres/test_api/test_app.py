@@ -252,7 +252,7 @@ async def test_ingest_status_returns_result() -> None:
         and "queued-1" in line
         and "success" in line
         and "count=3" in line
-        for line in logger.lines
+        for line in logger.debug_lines
     )
 
 
@@ -291,4 +291,6 @@ async def test_ingest_status_logs_started() -> None:
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/v1/ingest/queued-1")
     assert response.json()["status"] == "started"
-    assert any("ingest status" in line and "started" in line for line in logger.lines)
+    assert any(
+        "ingest status" in line and "started" in line for line in logger.debug_lines
+    )

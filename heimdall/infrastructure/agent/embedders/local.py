@@ -41,7 +41,7 @@ class LocalEmbedder(Embeddings):
         if not texts:
             return []
         kind = "query" if query else "documents"
-        self._logger.info("embed {} count={}", kind, len(texts))
+        self._logger.debug("embed {} count={}", kind, len(texts))
         prefix = self._QUERY_PREFIX if query else self._PASSAGE_PREFIX
         prefixed = [prefix + text for text in texts]
         try:

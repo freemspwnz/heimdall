@@ -18,7 +18,7 @@ class retrieve:
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         question = state["question"]
-        self._logger.info("question {}", question.replace("\n", " "))
+        self._logger.debug("question {}", question.replace("\n", " "))
         loaded = self._read_runbooks(state.get("runbooks"))
         if loaded:
             return self._log_sources(self._logger, {"documents": loaded})

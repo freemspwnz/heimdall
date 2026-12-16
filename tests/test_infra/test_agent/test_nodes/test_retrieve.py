@@ -250,7 +250,5 @@ async def test_retrieve_logs_question_and_source_names(
     (tmp_path / "alpha.md").write_text("alpha body", encoding="utf-8")
     recorded = RecordingLogger()
     await retrieve(RecordingStore().as_retriever(), recorded)(_state(["alpha.md"]))
-    assert recorded.lines == [
-        "question что с alpha?",
-        "sources=runbooks/alpha.md",
-    ]
+    assert recorded.debug_lines == ["question что с alpha?"]
+    assert recorded.lines == ["sources=runbooks/alpha.md"]

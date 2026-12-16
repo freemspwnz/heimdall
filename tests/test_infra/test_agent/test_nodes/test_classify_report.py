@@ -164,7 +164,7 @@ async def test_answer_writes_report_from_notes() -> None:
     assert isinstance(report, str)
     assert "postgres" in report
     assert "loki" in report
-    assert any("answer done" in line for line in logger.lines)
+    assert any("answer done" in line for line in logger.debug_lines)
 
 
 @pytest.mark.asyncio

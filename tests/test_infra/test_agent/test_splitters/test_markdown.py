@@ -51,4 +51,6 @@ def test_split_logs_header_and_final_counts() -> None:
     text = "## A\n\none\n\n## B\n\ntwo\n"
     docs = MarkdownSplitter(logger).split_text(text)
     assert len(docs) >= 2
-    assert any("header_docs=" in line and "chunks=" in line for line in logger.lines)
+    assert any(
+        "header_docs=" in line and "chunks=" in line for line in logger.debug_lines
+    )

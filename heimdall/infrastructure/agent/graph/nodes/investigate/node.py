@@ -80,7 +80,7 @@ class investigate:
     ) -> StateUpdate:
         if response.tool_calls:
             names = ",".join(str(tc.get("name") or "") for tc in response.tool_calls)
-            self._logger.info("investigate tools={}", names)
+            self._logger.debug("investigate tools={}", names)
             return out
 
         notes_delta = (

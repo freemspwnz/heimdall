@@ -13,7 +13,7 @@ class execute:
     async def __call__(self, state: GraphState) -> StateUpdate:
         action = state.get("proposed_action")
         if state.get("human_decision") != "yes" or action is None:
-            self._logger.info("execute skipped")
+            self._logger.debug("execute skipped")
             return {}
         target = _text(action.get("target"))
         observation = await self._docker.restart(target)

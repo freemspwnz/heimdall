@@ -31,5 +31,5 @@ class answer:
             ),
         )
         report = _final_report(state, response.report)
-        self._logger.info("answer done")
+        self._logger.debug("answer done")
         return {"report": report}

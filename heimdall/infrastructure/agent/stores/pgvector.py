@@ -23,7 +23,7 @@ class LCPGVectorStore(VectorStore):
     async def aadd_documents(
         self, documents: list[Document], **kwargs: Any
     ) -> list[str]:
-        self._logger.info("vector add count={}", len(documents))
+        self._logger.debug("vector add count={}", len(documents))
         try:
             return await self._store.aadd_documents(documents, **kwargs)
         except Exception:
@@ -33,7 +33,7 @@ class LCPGVectorStore(VectorStore):
     async def asimilarity_search(
         self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
     ) -> list[Document]:
-        self._logger.info("vector search k={}", k)
+        self._logger.debug("vector search k={}", k)
         try:
             return await self._store.asimilarity_search(query, k=k, **kwargs)
         except Exception:
@@ -41,7 +41,7 @@ class LCPGVectorStore(VectorStore):
             raise
 
     async def adelete(self, ids: list[str] | None = None, **kwargs: Any) -> bool | None:
-        self._logger.info("vector delete count={}", len(ids) if ids is not None else 0)
+        self._logger.debug("vector delete count={}", len(ids) if ids is not None else 0)
         try:
             return await self._store.adelete(ids=ids, **kwargs)
         except Exception:
@@ -51,7 +51,7 @@ class LCPGVectorStore(VectorStore):
     def similarity_search(
         self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
     ) -> list[Document]:
-        self._logger.info("vector search k={}", k)
+        self._logger.debug("vector search k={}", k)
         try:
             return self._store.similarity_search(query, k=k, **kwargs)
         except Exception:

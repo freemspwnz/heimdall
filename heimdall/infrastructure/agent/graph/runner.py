@@ -82,7 +82,7 @@ class LangGraphRunner:
                             action=action,
                         )
                         decision = await self._await_decision(run_id, decision_future)
-                        self._logger.info(
+                        self._logger.debug(
                             "ask resume run_id={} accepted={}", run_id, decision
                         )
                         payload = Command(resume="yes" if decision else "no")

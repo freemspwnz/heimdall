@@ -59,13 +59,13 @@ async def ingest_status(
             status.error,
         )
     elif status.status == "success":
-        logger.info(
+        logger.debug(
             "ingest status task_id={} status=success count={}",
             task_id,
             status.count,
         )
     elif status.status == "started":
-        logger.info("ingest status task_id={} status=started", task_id)
+        logger.debug("ingest status task_id={} status=started", task_id)
     else:
         logger.debug("ingest status task_id={} status=pending", task_id)
     return status
@@ -77,7 +77,6 @@ async def ask(
     investigate: InvestigateDep,
     decide: DecideDep,
     logger: LoggerDep,
-    bg_tasks: BackgroundTasks,
 ) -> StreamingResponse:
 
     async def event_stream() -> AsyncIterator[bytes]:
@@ -87,21 +86,9 @@ async def ask(
                 if event.run_id is not None:
                     run_id = event.run_id
                 yield _sse(event)
-            bg_tasks.add_task(
-                logger.info,
-                "ask done question={!r} run_id={}",
-                body.question,
-                run_id,
-            )
         except asyncio.CancelledError:
             logger.warning(
                 "ask cancelled by client question={!r} run_id={}",
-                body.question,
-                run_id,
-            )
-            bg_tasks.add_task(
-                logger.info,
-                "ask disconnect scheduled question={!r} run_id={}",
                 body.question,
                 run_id,
             )
@@ -118,7 +105,6 @@ async def resume_run(
     body: ResumeBody,
     decide: DecideDep,
     logger: LoggerDep,
-    bg_tasks: BackgroundTasks,
 ) -> Response:
     result = await decide(run_id, body.decision)
     if result == "unknown":
@@ -127,10 +113,5 @@ async def resume_run(
     if result == "not_waiting":
         logger.warning("resume not_waiting run_id={}", run_id)
         raise HTTPException(status_code=409, detail="not waiting")
-    bg_tasks.add_task(
-        logger.info,
-        "resume ok run_id={} decision={}",
-        run_id,
-        body.decision,
-    )
+    logger.debug("resume ok run_id={} decision={}", run_id, body.decision)
     return Response(status_code=204)

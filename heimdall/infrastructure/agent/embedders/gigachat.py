@@ -15,7 +15,7 @@ class GigaChatEmbedder(Embeddings):
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        self._logger.info("embed documents count={}", len(texts))
+        self._logger.debug("embed documents count={}", len(texts))
         try:
             return self._embeddings.embed_documents(texts)
         except Exception as exc:
@@ -23,7 +23,7 @@ class GigaChatEmbedder(Embeddings):
             raise EmbeddingsUnavailable(str(exc)) from exc
 
     def embed_query(self, text: str) -> list[float]:
-        self._logger.info("embed query count=1")
+        self._logger.debug("embed query count=1")
         try:
             return self._embeddings.embed_query(text)
         except Exception as exc:
@@ -33,7 +33,7 @@ class GigaChatEmbedder(Embeddings):
     async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        self._logger.info("embed documents count={}", len(texts))
+        self._logger.debug("embed documents count={}", len(texts))
         try:
             return await self._embeddings.aembed_documents(texts)
         except Exception as exc:
@@ -41,7 +41,7 @@ class GigaChatEmbedder(Embeddings):
             raise EmbeddingsUnavailable(str(exc)) from exc
 
     async def aembed_query(self, text: str) -> list[float]:
-        self._logger.info("embed query count=1")
+        self._logger.debug("embed query count=1")
         try:
             return await self._embeddings.aembed_query(text)
         except Exception as exc:

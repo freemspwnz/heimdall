@@ -96,7 +96,8 @@ async def test_investigate_logs_tool_names() -> None:
     node = investigate(chat, [], logger)
     await node(_base_state())
     assert any(
-        "investigate tools=" in line and "docker_ps" in line for line in logger.lines
+        "investigate tools=" in line and "docker_ps" in line
+        for line in logger.debug_lines
     )
 
 
