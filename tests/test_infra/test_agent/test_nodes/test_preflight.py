@@ -49,7 +49,8 @@ def _planned_calls(result: dict) -> list[dict]:
 
 
 async def test_closed_fence_runs_and_strips() -> None:
-    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    logger = RecordingLogger()
+    node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
     state = _state(
         text=(
             "before\n"
@@ -71,6 +72,13 @@ async def test_closed_fence_runs_and_strips() -> None:
     calls = _planned_calls(result)
     assert [call["id"] for call in calls] == ["preflight-1", "preflight-2"]
     assert calls[1]["args"] == {"container": "postgres"}
+    assert any(
+        "preflight planned" in line
+        and "count=2" in line
+        and "docker_ps" in line
+        and "docker_inspect" in line
+        for line in logger.lines
+    )
 
 
 async def test_multiple_closed_fences_run_top_to_bottom() -> None:

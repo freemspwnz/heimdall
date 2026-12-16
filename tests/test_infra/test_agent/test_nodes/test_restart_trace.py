@@ -7,6 +7,7 @@ from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.agent.tools.results import DockerInspectResult
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from tests.support import RecordingLogger, SilentLogger
 
 
 def _inspect_messages(
@@ -102,7 +103,11 @@ async def _propose(
         },
         ensure_ascii=False,
     )
-    node = propose(FakeChatModel(responses=[AIMessage(content=body)]), FakeEmbedder())
+    node = propose(
+        FakeChatModel(responses=[AIMessage(content=body)]),
+        FakeEmbedder(),
+        SilentLogger(),
+    )
     return await node(_state(messages))
 
 
@@ -178,3 +183,51 @@ async def test_forbidden_target_is_dropped_even_when_inspect_is_down() -> None:
         _inspect_messages("postgres", status="exited"), target="postgres"
     )
     assert update["proposed_action"] is None
+
+
+@pytest.mark.asyncio
+async def test_propose_logs_action_when_restart_stands() -> None:
+    body = json.dumps(
+        {
+            "action": {
+                "tool": "restart",
+                "target": "gitea",
+                "reason": "контейнер упал",
+                "risk": "простой",
+            },
+            "report": "Нужен рестарт.",
+        },
+        ensure_ascii=False,
+    )
+    logger = RecordingLogger()
+    node = propose(
+        FakeChatModel(responses=[AIMessage(content=body)]),
+        FakeEmbedder(),
+        logger,
+    )
+    await node(_state(_inspect_messages("gitea", status="exited")))
+    assert any("propose action" in line and "gitea" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_propose_logs_skip_when_not_down() -> None:
+    body = json.dumps(
+        {
+            "action": {
+                "tool": "restart",
+                "target": "gitea",
+                "reason": "ok",
+                "risk": "low",
+            },
+            "report": "Всё хорошо.",
+        },
+        ensure_ascii=False,
+    )
+    logger = RecordingLogger()
+    node = propose(
+        FakeChatModel(responses=[AIMessage(content=body)]),
+        FakeEmbedder(),
+        logger,
+    )
+    await node(_state(_inspect_messages("gitea", status="running", health="healthy")))
+    assert any("propose skip" in line and "not_down" in line for line in logger.lines)

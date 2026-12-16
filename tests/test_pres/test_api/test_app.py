@@ -200,7 +200,9 @@ async def test_ask_disconnect_cancels_hitl() -> None:
 @pytest.mark.asyncio
 async def test_ingest_queues_job() -> None:
     scheduler = FakeScheduler(task_id="queued-1")
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler)
+    app = _app(
+        LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler
+    )
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post("/v1/ingest")
@@ -212,7 +214,9 @@ async def test_ingest_queues_job() -> None:
 @pytest.mark.asyncio
 async def test_ingest_status_returns_result() -> None:
     scheduler = FakeScheduler(task_id="queued-1", count=3)
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler)
+    app = _app(
+        LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler
+    )
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/v1/ingest/queued-1")

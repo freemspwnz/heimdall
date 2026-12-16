@@ -145,7 +145,8 @@ async def test_answer_writes_report_from_notes() -> None:
             )
         ]
     )
-    node = answer(chat)
+    logger = RecordingLogger()
+    node = answer(chat, logger)
     update = await node(
         _base_state(
             investigation_notes="Вижу postgres и loki.",
@@ -163,6 +164,7 @@ async def test_answer_writes_report_from_notes() -> None:
     assert isinstance(report, str)
     assert "postgres" in report
     assert "loki" in report
+    assert any("answer done" in line for line in logger.lines)
 
 
 @pytest.mark.asyncio
@@ -170,7 +172,7 @@ async def test_answer_empty_report_uses_final_report_fallback() -> None:
     chat = FakeChatModel(
         responses=[AIMessage(content=json.dumps({"report": ""}, ensure_ascii=False))]
     )
-    node = answer(chat)
+    node = answer(chat, SilentLogger())
     update = await node(
         _base_state(
             messages=[

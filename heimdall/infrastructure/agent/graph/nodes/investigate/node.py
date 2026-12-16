@@ -14,6 +14,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
+from heimdall.application.protocols import Logger
+
 from .....constants import MAX_TOOL_CALLS_PER_ROUND
 from ...context import investigate_context
 from ...state import GraphState, StateUpdate
@@ -21,9 +23,12 @@ from .prompts import INVESTIGATE_SYSTEM
 
 
 class investigate:
-    def __init__(self, chat: BaseChatModel, tools: list[BaseTool]) -> None:
+    def __init__(
+        self, chat: BaseChatModel, tools: list[BaseTool], logger: Logger
+    ) -> None:
         self._chat = chat
         self._tools = tools
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         messages = list(state.get("messages") or [])
@@ -74,6 +79,8 @@ class investigate:
         projected: Sequence[BaseMessage],
     ) -> StateUpdate:
         if response.tool_calls:
+            names = ",".join(str(tc.get("name") or "") for tc in response.tool_calls)
+            self._logger.info("investigate tools={}", names)
             return out
 
         notes_delta = (
@@ -90,7 +97,13 @@ class investigate:
         out["investigate_rounds"] = (state.get("investigate_rounds") or 0) + 1
         before = int(state.get("_investigate_obs_before") or 0)
         after = self._tool_message_count(projected)
-        out["investigate_gained_observations"] = after > before
+        gained = after > before
+        out["investigate_gained_observations"] = gained
+        self._logger.info(
+            "investigate done rounds={} gained={}",
+            out["investigate_rounds"],
+            gained,
+        )
         return out
 
     @staticmethod

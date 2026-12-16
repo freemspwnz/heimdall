@@ -1,6 +1,8 @@
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from heimdall.application.protocols import Logger
+
 from ....tools import Docker
 from ....tools.results import DockerInspectResult, DockerLogsResult, ToolResult
 from ...context import verify_context
@@ -10,13 +12,15 @@ from .prompts import VERIFY_SYSTEM
 
 
 class verify:
-    def __init__(self, chat: BaseChatModel, docker: Docker) -> None:
+    def __init__(self, chat: BaseChatModel, docker: Docker, logger: Logger) -> None:
         self._chat = chat
         self._docker = docker
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         action = state.get("proposed_action") or {}
         target = _text(action.get("target"))
+        self._logger.info("verify target={}", target or "-")
 
         user = verify_context(state)
         post: list[ToolResult] = []

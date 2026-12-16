@@ -9,10 +9,10 @@ from ..state import GraphState, StateUpdate
 
 class preflight:
     def __init__(self, toolkit: BaseToolkit, logger: Logger) -> None:
-        self._logger = logger
         self._allowed_tools: frozenset[str] = frozenset(
             t.name for t in toolkit.get_tools()
         )
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         docs_out: list[Document] = []
@@ -54,6 +54,12 @@ class preflight:
 
         update: StateUpdate = {"documents": docs_out}
         if planned:
+            names = ",".join(str(call["name"]) for call in planned)
+            self._logger.info(
+                "preflight planned count={} tools={}",
+                len(planned),
+                names,
+            )
             update["messages"] = [self._preflight_ai(planned)]
         return update
 

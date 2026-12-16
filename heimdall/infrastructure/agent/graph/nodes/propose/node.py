@@ -12,6 +12,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
+from heimdall.application.protocols import Logger
 from heimdall.domain.models import Action
 
 from .....constants import NEVER_RESTART
@@ -27,9 +28,12 @@ from .result import ProposeResult
 class propose:
     _DOWN_STATUSES = frozenset({"exited", "dead", "restarting"})
 
-    def __init__(self, chat: BaseChatModel, embeddings: Embeddings) -> None:
+    def __init__(
+        self, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+    ) -> None:
         self._chat = chat
         self._prompt = build_propose_prompt(embeddings)
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         user = propose_context(state)
@@ -50,12 +54,14 @@ class propose:
         out = response.action
         messages_state = list(state.get("messages") or [])
 
-        if (
-            out is None
-            or not out.target
-            or out.target in NEVER_RESTART
-            or not self._container_is_down(messages_state, out.target)
-        ):
+        if out is None or not out.target:
+            self._logger.info("propose skip reason=none")
+            return {"proposed_action": None, "report": _final_report(state, report)}
+        if out.target in NEVER_RESTART:
+            self._logger.info("propose skip reason=never_restart target={}", out.target)
+            return {"proposed_action": None, "report": _final_report(state, report)}
+        if not self._container_is_down(messages_state, out.target):
+            self._logger.info("propose skip reason=not_down target={}", out.target)
             return {"proposed_action": None, "report": _final_report(state, report)}
 
         action = Action(
@@ -63,6 +69,9 @@ class propose:
             target=out.target,
             reason=out.reason,
             risk=out.risk,
+        )
+        self._logger.info(
+            "propose action tool={} target={}", action.tool, action.target
         )
         return {"proposed_action": asdict(action), "report": report or None}
 

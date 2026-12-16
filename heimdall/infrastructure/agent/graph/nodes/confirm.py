@@ -1,5 +1,7 @@
 from langgraph.types import interrupt
 
+from heimdall.application.protocols import Logger
+
 from ..state import GraphState, StateUpdate
 from ..utils import _append, _final_report, _text
 
@@ -14,9 +16,15 @@ def _decision(answer: object) -> str:
     return "no"
 
 
-async def confirm(state: GraphState) -> StateUpdate:
-    answer = interrupt({"proposed_action": state.get("proposed_action")})
-    if _decision(answer) == "yes":
-        return {"human_decision": "yes"}
-    report = _append(_text(state.get("report")), NO_ACTION_NOTE)
-    return {"human_decision": "no", "report": _final_report(state, report)}
+class confirm:
+    def __init__(self, logger: Logger) -> None:
+        self._logger = logger.bind(module=self.__class__.__name__)
+
+    async def __call__(self, state: GraphState) -> StateUpdate:
+        answer = interrupt({"proposed_action": state.get("proposed_action")})
+        decision = _decision(answer)
+        self._logger.info("confirm decision={}", decision)
+        if decision == "yes":
+            return {"human_decision": "yes"}
+        report = _append(_text(state.get("report")), NO_ACTION_NOTE)
+        return {"human_decision": "no", "report": _final_report(state, report)}

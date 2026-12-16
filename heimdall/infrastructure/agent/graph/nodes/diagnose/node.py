@@ -4,6 +4,8 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
+from heimdall.application.protocols import Logger
+
 from .....constants import DEFAULT_CONFIDENCE
 from ...context import diagnose_context
 from ...state import GraphState, StateUpdate
@@ -13,9 +15,12 @@ from .result import DiagnoseResult
 
 
 class diagnose:
-    def __init__(self, chat: BaseChatModel, embeddings: Embeddings) -> None:
+    def __init__(
+        self, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+    ) -> None:
         self._chat = chat
         self._prompt = build_diagnose_prompt(embeddings)
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         user = diagnose_context(state)
@@ -34,6 +39,12 @@ class diagnose:
         report = response.report
         if response.unknown:
             report = _append(report, f"Не проверено: {response.unknown}")
+        confidence = self._confidence(response.confidence)
+        self._logger.info(
+            "diagnose hypothesis={!r} confidence={}",
+            response.hypothesis,
+            confidence,
+        )
         nudge = HumanMessage(
             content=(
                 f"Гипотеза: {response.hypothesis}\n"
@@ -45,7 +56,7 @@ class diagnose:
         )
         return {
             "hypothesis": response.hypothesis or None,
-            "confidence": self._confidence(response.confidence),
+            "confidence": confidence,
             "report": report or None,
             "messages": [nudge],
         }

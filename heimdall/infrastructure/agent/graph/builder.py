@@ -64,14 +64,16 @@ def build_graph(
         ),
     )
     graph.add_node("preflight", preflight(toolkit, deps.logger))
-    graph.add_node("investigate", investigate(deps.chat, toolkit.get_tools()))
+    graph.add_node(
+        "investigate", investigate(deps.chat, toolkit.get_tools(), deps.logger)
+    )
     graph.add_node("tools", ToolNode(toolkit.get_tools()))
-    graph.add_node("answer", answer(deps.chat))
-    graph.add_node("diagnose", diagnose(deps.chat, deps.embedder))
-    graph.add_node("propose", propose(deps.chat, deps.embedder))
-    graph.add_node("confirm", confirm)
-    graph.add_node("execute", execute(deps.docker))
-    graph.add_node("verify", verify(deps.chat, deps.docker))
+    graph.add_node("answer", answer(deps.chat, deps.logger))
+    graph.add_node("diagnose", diagnose(deps.chat, deps.embedder, deps.logger))
+    graph.add_node("propose", propose(deps.chat, deps.embedder, deps.logger))
+    graph.add_node("confirm", confirm(deps.logger))
+    graph.add_node("execute", execute(deps.docker, deps.logger))
+    graph.add_node("verify", verify(deps.chat, deps.docker, deps.logger))
 
     graph.add_edge(START, "classify")
     graph.add_edge("classify", "retrieve")

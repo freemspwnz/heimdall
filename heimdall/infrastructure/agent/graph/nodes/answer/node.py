@@ -3,6 +3,8 @@ from typing import cast
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from heimdall.application.protocols import Logger
+
 from ...context import answer_context
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report
@@ -11,8 +13,9 @@ from .result import AnswerResult
 
 
 class answer:
-    def __init__(self, chat: BaseChatModel) -> None:
+    def __init__(self, chat: BaseChatModel, logger: Logger) -> None:
         self._chat = chat
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         response = cast(
@@ -27,4 +30,6 @@ class answer:
                 config={"tags": ["answer"], "metadata": {"node": "answer"}},
             ),
         )
-        return {"report": _final_report(state, response.report)}
+        report = _final_report(state, response.report)
+        self._logger.info("answer done")
+        return {"report": report}
