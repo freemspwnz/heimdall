@@ -15,7 +15,7 @@ class MarkdownSplitter:
     def __init__(self, logger: Logger) -> None:
         self._headers = MarkdownHeaderTextSplitter(
             headers_to_split_on=self._HEADERS,
-            strip_headers=True,
+            strip_headers=False,
         )
         self._recursive = RecursiveCharacterTextSplitter(
             chunk_size=self._CHUNK_SIZE,
