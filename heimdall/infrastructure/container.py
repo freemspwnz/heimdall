@@ -17,6 +17,7 @@ from heimdall.application.protocols import (
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import GraphDeps, LangGraphRunner, build_graph
+from .agent.splitters import MarkdownSplitter
 from .agent.embedders import build_embedder
 from .agent.llms import build_gigachat
 from .agent.stores import LCPGVectorStore, open_pgvectorstore
@@ -94,7 +95,13 @@ class Container:
 
     @cached_property
     def ingest_uc(self) -> Ingest:
-        return Ingest(Path(self._settings.knowledge_dir), self.store)
+        logger = self.logger
+        return Ingest(
+            Path(self._settings.knowledge_dir),
+            self.store,
+            MarkdownSplitter(logger),
+            logger,
+        )
 
     @cached_property
     def decide_uc(self) -> Decide:

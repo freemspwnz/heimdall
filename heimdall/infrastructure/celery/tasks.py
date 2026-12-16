@@ -8,6 +8,7 @@ from heimdall.application.protocols import Logger
 from heimdall.application.use_cases import Ingest
 
 from ..agent.embedders import build_embedder
+from ..agent.splitters import MarkdownSplitter
 from ..agent.stores import open_pgvectorstore
 from ..logger import get_logger
 from ..settings import Settings
@@ -42,7 +43,13 @@ class IngestTask(Task[[], int]):
         async with open_pgvectorstore(
             self.settings.postgres_dsn, self.embedder, self.logger
         ) as store:
-            return await Ingest(Path(self.settings.knowledge_dir), store)()
+            logger = self.logger
+            return await Ingest(
+                Path(self.settings.knowledge_dir),
+                store,
+                MarkdownSplitter(logger),
+                logger,
+            )()
 
 
 @app.task(base=IngestTask, bind=True, name="heimdall.ingest_knowledge")
