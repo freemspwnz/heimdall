@@ -1,6 +1,6 @@
 import pytest
+from heimdall.infrastructure.agent.graph.context import investigate_context
 from heimdall.infrastructure.agent.graph.edges import after_diagnose
-from heimdall.infrastructure.agent.graph.nodes.context import context
 from heimdall.infrastructure.agent.graph.nodes.investigate import investigate
 from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -84,16 +84,15 @@ async def test_investigate_keeps_notes_when_final_content_empty() -> None:
 
 
 def test_context_includes_investigation_notes() -> None:
-    text = context(
+    text = investigate_context(
         _base_state(investigation_notes="Краткий итог без tools."),
-        "investigate",
     )
     assert "Заметки расследования:" in text
     assert "Краткий итог без tools." in text
 
 
 def test_context_omits_notes_section_when_empty() -> None:
-    text = context(_base_state(investigation_notes=None), "investigate")
+    text = investigate_context(_base_state(investigation_notes=None))
     assert "Заметки расследования:" not in text
 
 

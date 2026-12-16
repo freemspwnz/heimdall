@@ -3,9 +3,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from ....tools import Docker
 from ....tools.results import DockerInspectResult, DockerLogsResult, ToolResult
+from ...context import verify_context
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report, _text
-from ..context import context
 from .prompts import VERIFY_SYSTEM
 
 
@@ -18,7 +18,7 @@ class verify:
         action = state.get("proposed_action") or {}
         target = _text(action.get("target"))
 
-        user = context(state, "verify")
+        user = verify_context(state)
         post: list[ToolResult] = []
         if target:
             insp = await self._docker.inspect(target)

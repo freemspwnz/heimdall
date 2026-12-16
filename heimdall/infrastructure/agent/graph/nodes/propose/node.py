@@ -17,9 +17,9 @@ from heimdall.domain.models import Action
 from .....constants import NEVER_RESTART
 from ....tools import DOCKER_INSPECT
 from ....tools.results import DockerInspectResult
+from ...context import propose_context
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report
-from ..context import context
 from .prompts import build_propose_prompt
 from .result import ProposeResult
 
@@ -32,7 +32,7 @@ class propose:
         self._prompt = build_propose_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        user = context(state, "propose")
+        user = propose_context(state)
         prompt = await self._prompt.ainvoke({"input": state["question"]})
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)

@@ -1,10 +1,10 @@
-from heimdall.infrastructure.agent.graph.nodes.context import _facts_block
+from heimdall.infrastructure.agent.graph.context.sections import facts_block
 from heimdall.infrastructure.agent.tools.toolkit import DOCKER_PS, LOKI_QUERY
 from langchain_core.messages import AIMessage, ToolMessage
 
 
 def test_facts_block_prints_call_and_skips_empty_fields() -> None:
-    text = _facts_block(
+    text = facts_block(
         [
             AIMessage(
                 content="",

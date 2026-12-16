@@ -3,9 +3,9 @@ from typing import cast
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ...context import answer_context
 from ...state import GraphState, StateUpdate
 from ...utils import _final_report
-from ..context import context
 from .prompts import ANSWER_SYSTEM
 from .result import AnswerResult
 
@@ -22,7 +22,7 @@ class answer:
             ).ainvoke(
                 [
                     SystemMessage(content=ANSWER_SYSTEM),
-                    HumanMessage(content=context(state, "answer")),
+                    HumanMessage(content=answer_context(state)),
                 ],
                 config={"tags": ["answer"], "metadata": {"node": "answer"}},
             ),

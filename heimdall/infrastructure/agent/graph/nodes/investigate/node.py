@@ -15,8 +15,8 @@ from langchain_core.tools import BaseTool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from .....constants import MAX_TOOL_CALLS_PER_ROUND
+from ...context import investigate_context
 from ...state import GraphState, StateUpdate
-from ..context import context
 from .prompts import INVESTIGATE_SYSTEM
 
 
@@ -35,7 +35,7 @@ class investigate:
 
         seed = [
             SystemMessage(content=INVESTIGATE_SYSTEM),
-            HumanMessage(content=context(state, "investigate")),
+            HumanMessage(content=investigate_context(state)),
         ]
         needs_seed = not any(isinstance(m, SystemMessage) for m in messages)
         if needs_seed:

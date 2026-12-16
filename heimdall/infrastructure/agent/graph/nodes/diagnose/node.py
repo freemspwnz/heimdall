@@ -5,9 +5,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
 from .....constants import DEFAULT_CONFIDENCE
+from ...context import diagnose_context
 from ...state import GraphState, StateUpdate
 from ...utils import _append
-from ..context import context
 from .prompts import build_diagnose_prompt
 from .result import DiagnoseResult
 
@@ -18,7 +18,7 @@ class diagnose:
         self._prompt = build_diagnose_prompt(embeddings)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        user = context(state, "diagnose")
+        user = diagnose_context(state)
         prompt = await self._prompt.ainvoke({"input": state["question"]})
         messages = prompt.to_messages()
         messages[-1] = HumanMessage(content=user)
