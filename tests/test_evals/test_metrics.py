@@ -1,5 +1,5 @@
-from evals.metrics import format_summary, summarize
-from evals.types import CaseOutcome
+from evals.model.metrics import format_summary, summarize
+from evals.model.types import CaseOutcome
 
 
 def test_summarize_overall_and_by_tag() -> None:

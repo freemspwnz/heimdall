@@ -1,5 +1,5 @@
 import pytest
-from evals.runner import EvalsRunner
+from evals.model.runner import EvalsRunner
 
 
 @pytest.mark.asyncio

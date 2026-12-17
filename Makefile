@@ -5,7 +5,7 @@ IMAGE := $(IMAGE_NAME):$(IMAGE_TARGET)
 
 PATHS := heimdall/ tests/ evals/
 COV := --cov=heimdall
-EVALS := evals/test_evals.py
+EVALS := evals/model/test_evals.py
 
 .DEFAULT_GOAL := help
 
