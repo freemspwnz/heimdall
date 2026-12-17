@@ -1,0 +1,5 @@
+id: hard_site_not_opening
+question: "Сайт по HTTPS не открывается, DNS резолвится, в браузере 502"
+tags: [hard, traefik, paraphrase]
+expect:
+  sources_any: [traefik.md, gitea.md]

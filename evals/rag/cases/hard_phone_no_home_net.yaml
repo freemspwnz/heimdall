@@ -1,0 +1,5 @@
+id: hard_phone_no_home_net
+question: "С телефона пропал доступ в домашнюю сеть, с ноутбука тоже не цепляется"
+tags: [hard, tunnel, paraphrase]
+expect:
+  sources_any: [tunnel.md]

@@ -1,0 +1,5 @@
+id: hard_may_i_restart_db
+question: "Можно ли перезапустить нашу базу, если она выглядит больной?"
+tags: [hard, postgres, inventory, paraphrase]
+expect:
+  sources_any: [postgres.md, inventory.md]

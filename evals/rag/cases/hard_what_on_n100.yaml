@@ -1,0 +1,5 @@
+id: hard_what_on_n100
+question: "Что сейчас крутится на N100?"
+tags: [hard, host, meta]
+expect:
+  sources_any: [host.md, inventory.md]

@@ -1,0 +1,5 @@
+id: hard_queue_stuck
+question: "Фоновые задачи зависли, воркер крутится вхолостую, connection refused к брокеру"
+tags: [hard, redis, paraphrase]
+expect:
+  sources_any: [redis.md]

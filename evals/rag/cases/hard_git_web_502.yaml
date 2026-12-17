@@ -1,0 +1,5 @@
+id: hard_git_web_502
+question: "Веб-морда git не открывается, прокси вроде живой, в UI 502"
+tags: [hard, gitea, traefik, paraphrase]
+expect:
+  sources_any: [gitea.md, traefik.md]

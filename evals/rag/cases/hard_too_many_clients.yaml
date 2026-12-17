@@ -1,0 +1,5 @@
+id: hard_too_many_clients
+question: "В логах FATAL too many clients, приложение не может открыть сессию"
+tags: [hard, postgres, token]
+expect:
+  sources_any: [postgres.md]

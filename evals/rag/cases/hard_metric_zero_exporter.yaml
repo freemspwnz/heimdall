@@ -1,0 +1,5 @@
+id: hard_metric_zero_exporter
+question: "Метрика апности базы нулевая, exporter в Loki молчит"
+tags: [hard, postgres, paraphrase]
+expect:
+  sources_any: [postgres.md]
