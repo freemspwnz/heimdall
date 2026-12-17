@@ -1,0 +1,5 @@
+id: traefik_502
+question: "Сервис за прокси отдаёт 502"
+tags: [traefik, diagnose]
+expect:
+  sources_any: [traefik.md]

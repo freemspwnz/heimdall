@@ -1,0 +1,5 @@
+id: inventory_postgres
+question: "Какой контейнер отвечает за базу и можно ли его рестартить?"
+tags: [inventory, meta]
+expect:
+  sources_any: [inventory.md, postgres.md]

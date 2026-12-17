@@ -1,0 +1,5 @@
+id: host_containers
+question: "Какие контейнеры запущены на хосте?"
+tags: [host, meta]
+expect:
+  sources_any: [host.md, inventory.md]

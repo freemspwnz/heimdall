@@ -1,0 +1,5 @@
+id: postgres_what_wrong
+question: "Что с postgres?"
+tags: [postgres, diagnose]
+expect:
+  sources_any: [postgres.md]

@@ -1,0 +1,5 @@
+id: tunnel_vpn
+question: "Почему отвалился туннель, VPN не работает?"
+tags: [tunnel, diagnose]
+expect:
+  sources_any: [tunnel.md]

@@ -1,0 +1,5 @@
+id: postgres_unhealthy
+question: "Контейнер postgres unhealthy, нет логов exporter"
+tags: [postgres, diagnose]
+expect:
+  sources_any: [postgres.md]

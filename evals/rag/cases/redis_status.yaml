@@ -1,0 +1,5 @@
+id: redis_status
+question: "Какой статус у redis?"
+tags: [redis, status]
+expect:
+  sources_any: [redis.md]

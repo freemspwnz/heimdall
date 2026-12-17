@@ -1,0 +1,5 @@
+id: tunnel_3xui
+question: "Что случилось с 3x-ui?"
+tags: [tunnel, token]
+expect:
+  sources_any: [tunnel.md]

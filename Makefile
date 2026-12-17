@@ -9,8 +9,10 @@ EVALS := evals/model/test_evals.py
 
 .DEFAULT_GOAL := help
 
+RAG_EVALS := evals/rag/test_evals.py
+
 .PHONY: help sync lint format format-check type test test-cov check clean \
-	build build-slim evals-offline evals-live
+	build build-slim evals-offline evals-live evals-rag
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -56,3 +58,6 @@ evals-offline: ## Run offline agent contract evals
 
 evals-live: ## Run live agent contract evals
 	$(UV) pytest $(EVALS) -m live -s --no-cov
+
+evals-rag: ## RAG retrieval baseline (local embedder + Postgres)
+	$(UV) pytest $(RAG_EVALS) -m live -s --no-cov

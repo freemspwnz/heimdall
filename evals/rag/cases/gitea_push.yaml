@@ -1,0 +1,5 @@
+id: gitea_push
+question: "git push не идёт, gitea UI не открывается"
+tags: [gitea, diagnose]
+expect:
+  sources_any: [gitea.md]

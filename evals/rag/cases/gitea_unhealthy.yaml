@@ -1,0 +1,5 @@
+id: gitea_unhealthy
+question: "gitea unhealthy, что смотреть?"
+tags: [gitea, status]
+expect:
+  sources_any: [gitea.md]

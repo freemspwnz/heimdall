@@ -33,6 +33,3 @@ Homelab на одном Docker-хосте (Intel N100): агент Heimdall кр
 ## loki / victoriametrics
 - observability; coverage is incomplete on purpose
 - restartable: false
-
-## vaultwarden
-- restartable: false

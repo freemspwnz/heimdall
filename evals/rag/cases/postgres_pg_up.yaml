@@ -1,0 +1,5 @@
+id: postgres_pg_up
+question: "Метрика pg_up равна 0, что проверить?"
+tags: [postgres, token]
+expect:
+  sources_any: [postgres.md]

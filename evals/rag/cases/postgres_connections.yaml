@@ -1,0 +1,5 @@
+id: postgres_connections
+question: "База не принимает соединения"
+tags: [postgres, paraphrase]
+expect:
+  sources_any: [postgres.md]
