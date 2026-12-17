@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import cached_property
@@ -36,6 +37,7 @@ class Container:
         checkpointer: AsyncSqliteSaver,
         embedder: Embeddings,
         store: LCPGVectorStore,
+        semaphore: asyncio.Semaphore,
         logger: Logger,
     ) -> None:
         self._settings = settings
@@ -44,6 +46,7 @@ class Container:
         self._checkpointer = checkpointer
         self._embedder = embedder
         self._store = store
+        self._semaphore = semaphore
         self._logger = logger
 
     @classmethod
@@ -57,13 +60,16 @@ class Container:
             checkpointer = await stack.enter_async_context(
                 AsyncSqliteSaver.from_conn_string(settings.checkpoint_path)
             )
-            embedder = build_embedder(settings, logger)
+            semaphore = asyncio.Semaphore(1)
+            embedder = build_embedder(settings, semaphore, logger)
             store = await stack.enter_async_context(
                 open_pgvectorstore(settings.postgres_dsn, embedder, logger)
             )
             http = AiohttpClient(tcp_session, logger)
             unix = AiohttpClient(unix_session, logger)
-            yield cls(settings, http, unix, checkpointer, embedder, store, logger)
+            yield cls(
+                settings, http, unix, checkpointer, embedder, store, semaphore, logger
+            )
 
     @property
     def store(self) -> LCPGVectorStore:
@@ -82,7 +88,7 @@ class Container:
         deps = GraphDeps(
             store=self.store,
             embedder=self.embedder,
-            chat=build_gigachat(self._settings, self._logger),
+            chat=build_gigachat(self._settings, self._semaphore, self._logger),
             docker=Docker(self._settings.docker_host, self._unix, self._logger),
             loki=Loki(self._settings.loki_url, self._http, self._logger),
             vm=VictoriaMetrics(

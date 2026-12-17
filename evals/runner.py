@@ -1,3 +1,4 @@
+import asyncio
 import json
 from dataclasses import asdict
 from datetime import datetime
@@ -35,7 +36,7 @@ class EvalsRunner:
         else:
             cases_dir = self.LIVE_CASES
             load_dotenv(override=True)
-            chat = build_gigachat(Settings(), SilentLogger())
+            chat = build_gigachat(Settings(), asyncio.Semaphore(1), SilentLogger())
 
         for path in sorted(cases_dir.glob("*.yaml")):
             case = yaml.safe_load(path.read_text(encoding="utf-8"))

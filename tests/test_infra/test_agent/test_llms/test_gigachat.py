@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -89,7 +90,7 @@ async def test_model_log_handler_logs_plain_text_generation() -> None:
 
 def test_build_gigachat_wires_settings() -> None:
     settings = _settings(gigachat_verify_ssl=False)
-    model = build_gigachat(settings, RecordingLogger())
+    model = build_gigachat(settings, asyncio.Semaphore(1), RecordingLogger())
     assert isinstance(model, GigaChat)
     assert model.credentials == settings.gigachat_credentials
     assert model.base_url == settings.gigachat_base_url

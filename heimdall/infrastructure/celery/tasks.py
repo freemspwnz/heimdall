@@ -30,7 +30,9 @@ class IngestTask(Task[[], int]):
     @property
     def embedder(self) -> Embeddings:
         if self._embedder is None:
-            self._embedder = build_embedder(self.settings, self.logger)
+            self._embedder = build_embedder(
+                self.settings, asyncio.Semaphore(1), self.logger
+            )
         return self._embedder
 
     @property
