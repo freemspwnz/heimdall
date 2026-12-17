@@ -1,8 +1,9 @@
-from typing import cast
+from typing import Self, cast
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
+from langchain_core.prompts import ChatPromptTemplate
 
 from heimdall.application.protocols import Logger
 
@@ -16,10 +17,10 @@ from .result import DiagnoseResult
 
 class diagnose:
     def __init__(
-        self, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+        self, chat: BaseChatModel, prompt: ChatPromptTemplate, logger: Logger
     ) -> None:
         self._chat = chat
-        self._prompt = build_diagnose_prompt(embeddings)
+        self._prompt = prompt
         self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
@@ -60,6 +61,13 @@ class diagnose:
             "report": report or None,
             "messages": [nudge],
         }
+
+    @classmethod
+    async def create(
+        cls, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+    ) -> Self:
+        prompt = await build_diagnose_prompt(embeddings)
+        return cls(chat, prompt, logger)
 
     @staticmethod
     def _confidence(value: object) -> float:

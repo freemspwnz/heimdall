@@ -5,11 +5,11 @@ from typing import Any
 import pytest
 from heimdall.application.models import RunEvent
 from heimdall.domain.models import Action
-from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
+from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import MemorySaver
+from tests.graph_factory import build_test_graph
 from tests.support import (
     FakeDocker,
     FakeLoki,
@@ -26,22 +26,19 @@ from tests.support import (
 POSTGRES_QUESTION = "Что с postgres?"
 
 
-def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
-    return build_graph(
-        deps=GraphDeps(
-            store=memory_store(),
-            embedder=FakeEmbedder(),
-            chat=chat,
-            docker=docker if docker is not None else FakeDocker(),
-            loki=FakeLoki(),
-            vm=FakeVictoriaMetrics(),
-            logger=SilentLogger(),
-        ),
-        checkpointer=MemorySaver(),
+async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
+    return await build_test_graph(
+        store=memory_store(),
+        embedder=FakeEmbedder(),
+        chat=chat,
+        docker=docker if docker is not None else FakeDocker(),
+        loki=FakeLoki(),
+        vm=FakeVictoriaMetrics(),
+        logger=SilentLogger(),
     )
 
 
-def graph_without_proposal() -> Any:
+async def graph_without_proposal() -> Any:
     chat = FakeChatModel(
         [
             classify_turn(),
@@ -50,15 +47,15 @@ def graph_without_proposal() -> Any:
             propose_turn(None),
         ]
     )
-    return _build(chat)
+    return await _build(chat)
 
 
-def graph_that_waits_on_hitl() -> Any:
-    return _build(postgres_chat())
+async def graph_that_waits_on_hitl() -> Any:
+    return await _build(postgres_chat())
 
 
-def graph_with_restart(docker: FakeDocker) -> Any:
-    return _build(postgres_chat(), docker=docker)
+async def graph_with_restart(docker: FakeDocker) -> Any:
+    return await _build(postgres_chat(), docker=docker)
 
 
 async def _next_hitl(gen: AsyncIterator[RunEvent]) -> RunEvent:
@@ -71,7 +68,7 @@ async def _next_hitl(gen: AsyncIterator[RunEvent]) -> RunEvent:
 
 @pytest.mark.asyncio
 async def test_ask_yields_report_without_hitl() -> None:
-    runner = LangGraphRunner(graph_without_proposal(), SilentLogger())
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
     events = [e async for e in runner.start("ping")]
     assert any(e.type == "report" and e.text for e in events)
     assert not any(e.type == "hitl" for e in events)
@@ -79,7 +76,7 @@ async def test_ask_yields_report_without_hitl() -> None:
 
 @pytest.mark.asyncio
 async def test_second_ask_while_hitl_is_not_rejected_busy() -> None:
-    runner = LangGraphRunner(graph_that_waits_on_hitl(), SilentLogger())
+    runner = LangGraphRunner(await graph_that_waits_on_hitl(), SilentLogger())
     waiting = runner.start("first")
     first = await waiting.__anext__()
     while first.type != "hitl":
@@ -98,7 +95,7 @@ async def test_second_ask_while_hitl_is_not_rejected_busy() -> None:
 @pytest.mark.asyncio
 async def test_cancel_hitl_resumes_no_without_restart() -> None:
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     gen = runner.start(POSTGRES_QUESTION)
     hitl = await _next_hitl(gen)
     assert hitl.action is not None
@@ -113,7 +110,7 @@ async def test_cancel_hitl_resumes_no_without_restart() -> None:
 async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
     """Consumer/task cancel while awaiting HITL Future → treat as no."""
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     gen = runner.start(POSTGRES_QUESTION)
     hitl = await _next_hitl(gen)
     assert hitl.run_id is not None
@@ -141,7 +138,7 @@ async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
 @pytest.mark.asyncio
 async def test_runner_logs_start_and_done() -> None:
     logger = RecordingLogger()
-    runner = LangGraphRunner(graph_without_proposal(), logger)
+    runner = LangGraphRunner(await graph_without_proposal(), logger)
     events = [e async for e in runner.start("ping\nline")]
     assert any(e.type == "report" for e in events)
     assert any("ask start" in line and "ping line" in line for line in logger.lines)
@@ -151,7 +148,7 @@ async def test_runner_logs_start_and_done() -> None:
 @pytest.mark.asyncio
 async def test_runner_logs_hitl_and_decide() -> None:
     logger = RecordingLogger()
-    runner = LangGraphRunner(graph_with_restart(FakeDocker()), logger)
+    runner = LangGraphRunner(await graph_with_restart(FakeDocker()), logger)
     gen = runner.start(POSTGRES_QUESTION)
     hitl = await _next_hitl(gen)
     assert any(
@@ -169,7 +166,7 @@ async def test_runner_logs_hitl_and_decide() -> None:
 @pytest.mark.asyncio
 async def test_runner_logs_decide_unknown() -> None:
     logger = RecordingLogger()
-    runner = LangGraphRunner(graph_without_proposal(), logger)
+    runner = LangGraphRunner(await graph_without_proposal(), logger)
     result = await runner.decide("missing", True)
     assert result == "unknown"
     assert any("decide unknown" in line for line in logger.lines)

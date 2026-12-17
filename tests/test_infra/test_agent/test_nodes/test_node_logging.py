@@ -47,7 +47,7 @@ async def test_diagnose_logs_hypothesis_and_confidence() -> None:
         ensure_ascii=False,
     )
     logger = RecordingLogger()
-    node = diagnose(
+    node = await diagnose.create(
         FakeChatModel(responses=[AIMessage(content=body)]),
         FakeEmbedder(),
         logger,

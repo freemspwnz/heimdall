@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import asdict
-from typing import cast
+from typing import Self, cast
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
@@ -11,6 +11,7 @@ from langchain_core.messages import (
     ToolCall,
     ToolMessage,
 )
+from langchain_core.prompts import ChatPromptTemplate
 
 from heimdall.application.protocols import Logger
 from heimdall.domain.models import Action
@@ -29,10 +30,10 @@ class propose:
     _DOWN_STATUSES = frozenset({"exited", "dead", "restarting"})
 
     def __init__(
-        self, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+        self, chat: BaseChatModel, prompt: ChatPromptTemplate, logger: Logger
     ) -> None:
         self._chat = chat
-        self._prompt = build_propose_prompt(embeddings)
+        self._prompt = prompt
         self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
@@ -74,6 +75,13 @@ class propose:
             "propose action tool={} target={}", action.tool, action.target
         )
         return {"proposed_action": asdict(action), "report": report or None}
+
+    @classmethod
+    async def create(
+        cls, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+    ) -> Self:
+        prompt = await build_propose_prompt(embeddings)
+        return cls(chat, prompt, logger)
 
     @classmethod
     def _container_is_down(cls, messages: Sequence[BaseMessage], target: str) -> bool:

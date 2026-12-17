@@ -10,7 +10,7 @@ import pytest
 import uvicorn
 from heimdall.application.models import TaskResult
 from heimdall.application.use_cases import Decide, Investigate
-from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
+from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
@@ -24,7 +24,7 @@ from heimdall.presentation.cli.repl import (
     run_repl,
 )
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import MemorySaver
+from tests.graph_factory import build_test_graph
 from tests.support import (
     FakeDocker,
     FakeLoki,
@@ -58,18 +58,15 @@ class FakeScheduler:
         return TaskResult(task_id, "success", count=self.count)
 
 
-def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
-    return build_graph(
-        deps=GraphDeps(
-            store=memory_store(),
-            embedder=FakeEmbedder(),
-            chat=chat,
-            docker=docker if docker is not None else FakeDocker(),
-            loki=FakeLoki(),
-            vm=FakeVictoriaMetrics(),
-            logger=SilentLogger(),
-        ),
-        checkpointer=MemorySaver(),
+async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
+    return await build_test_graph(
+        store=memory_store(),
+        embedder=FakeEmbedder(),
+        chat=chat,
+        docker=docker if docker is not None else FakeDocker(),
+        loki=FakeLoki(),
+        vm=FakeVictoriaMetrics(),
+        logger=SilentLogger(),
     )
 
 
@@ -88,7 +85,7 @@ def _app(
     )
 
 
-def graph_without_proposal() -> Any:
+async def graph_without_proposal() -> Any:
     chat = FakeChatModel(
         [
             classify_turn(),
@@ -97,11 +94,11 @@ def graph_without_proposal() -> Any:
             propose_turn(None),
         ]
     )
-    return _build(chat)
+    return await _build(chat)
 
 
-def graph_with_restart(docker: FakeDocker) -> Any:
-    return _build(postgres_chat(), docker=docker)
+async def graph_with_restart(docker: FakeDocker) -> Any:
+    return await _build(postgres_chat(), docker=docker)
 
 
 def _free_port() -> int:
@@ -136,7 +133,7 @@ def serve_app() -> Callable[[Any], AsyncIterator[str]]:
 async def test_client_ask_parses_report(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     async for base_url in serve_app(app):
         async with _http() as http:
             client = AgentClient(base_url, http)
@@ -150,7 +147,7 @@ async def test_two_asks_reuse_same_session(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     """Regression: keep-alive after SSE used to break the second ask."""
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     async for base_url in serve_app(app):
         async with _http() as http:
             client = AgentClient(base_url, http)
@@ -166,7 +163,7 @@ async def test_client_ask_and_resume_hitl(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(graph_with_restart(docker), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
     async for base_url in serve_app(app):
         async with _http() as http:
             client = AgentClient(base_url, http)
@@ -196,7 +193,7 @@ async def test_repl_confirms_hitl(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(graph_with_restart(docker), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirms: Iterator[str] = iter(["y"])
     outputs: list[str] = []
@@ -224,7 +221,7 @@ async def test_repl_cyrillic_yes_does_not_restart(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(graph_with_restart(docker), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirms: Iterator[str] = iter(["да"])
     outputs: list[str] = []
@@ -265,7 +262,7 @@ async def test_repl_confirm_does_not_block_event_loop(
 ) -> None:
     """HITL confirm must not freeze asyncio (lab: second ask → ClientConnectorError)."""
     docker = FakeDocker()
-    app = _app(LangGraphRunner(graph_with_restart(docker), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirm_entered = threading.Event()
     confirm_done = threading.Event()
@@ -302,7 +299,7 @@ async def test_repl_hitl_then_second_ask(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(graph_with_restart(docker), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "ping", "exit"])
     confirms: Iterator[str] = iter(["n", "n"])
     outputs: list[str] = []
@@ -328,7 +325,7 @@ async def test_repl_connector_error_after_start_continues(
     serve_app: Callable[[Any], AsyncIterator[str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     outputs: list[str] = []
     answers: Iterator[str] = iter(["ping", "pong", "exit"])
     call_count = {"n": 0}
@@ -366,7 +363,7 @@ async def test_repl_ingest_prints_queued_task_id(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
         scheduler=FakeScheduler(task_id="queued-42", count=7),
     )
     answers: Iterator[str] = iter(["ingest", "exit"])

@@ -2,7 +2,6 @@ import json
 import re
 from typing import Any
 
-from heimdall.infrastructure.agent import GraphDeps, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.tools.results import (
     ContainerInfo,
@@ -15,7 +14,7 @@ from heimdall.infrastructure.agent.tools.results import (
 )
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
-from langgraph.checkpoint.memory import MemorySaver
+from tests.graph_factory import build_test_graph
 from tests.support import SilentLogger, memory_store
 
 _STATUS_RE = re.compile(
@@ -185,15 +184,12 @@ async def make_graph(
                 ),
             ]
         )
-    return build_graph(
-        deps=GraphDeps(
-            store=store,
-            embedder=emb,
-            chat=chat,
-            docker=docker,
-            loki=loki,
-            vm=vm,
-            logger=SilentLogger(),
-        ),
-        checkpointer=MemorySaver(),
+    return await build_test_graph(
+        store=store,
+        embedder=emb,
+        chat=chat,
+        docker=docker,
+        loki=loki,
+        vm=vm,
+        logger=SilentLogger(),
     )

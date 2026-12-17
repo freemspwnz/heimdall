@@ -2,15 +2,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from heimdall.infrastructure.agent import GraphDeps, build_graph
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 from pydantic import ValidationError
+from tests.graph_factory import build_test_graph
 from tests.support import (
     FakeDocker,
     FakeLoki,
@@ -58,17 +57,14 @@ async def make_graph(
                 ),
             ]
         )
-    return build_graph(
-        deps=GraphDeps(
-            store=store,
-            embedder=emb,
-            chat=chat,
-            docker=docker,
-            loki=loki,
-            vm=vm,
-            logger=SilentLogger(),
-        ),
-        checkpointer=MemorySaver(),
+    return await build_test_graph(
+        store=store,
+        embedder=emb,
+        chat=chat,
+        docker=docker,
+        loki=loki,
+        vm=vm,
+        logger=SilentLogger(),
     )
 
 

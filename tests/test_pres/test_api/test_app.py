@@ -5,13 +5,13 @@ import httpx
 import pytest
 from heimdall.application.models import TaskResult
 from heimdall.application.use_cases import Decide, Investigate
-from heimdall.infrastructure.agent import GraphDeps, LangGraphRunner, build_graph
+from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.presentation.api import FastAPIDeps, create_app
 from httpx import ASGITransport
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import MemorySaver
+from tests.graph_factory import build_test_graph
 from tests.support import (
     FakeDocker,
     FakeLoki,
@@ -58,18 +58,15 @@ class FakeScheduler:
 POSTGRES_QUESTION = "Что с postgres?"
 
 
-def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
-    return build_graph(
-        deps=GraphDeps(
-            store=memory_store(),
-            embedder=FakeEmbedder(),
-            chat=chat,
-            docker=docker if docker is not None else FakeDocker(),
-            loki=FakeLoki(),
-            vm=FakeVictoriaMetrics(),
-            logger=SilentLogger(),
-        ),
-        checkpointer=MemorySaver(),
+async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
+    return await build_test_graph(
+        store=memory_store(),
+        embedder=FakeEmbedder(),
+        chat=chat,
+        docker=docker if docker is not None else FakeDocker(),
+        loki=FakeLoki(),
+        vm=FakeVictoriaMetrics(),
+        logger=SilentLogger(),
     )
 
 
@@ -89,7 +86,7 @@ def _app(
     )
 
 
-def graph_without_proposal() -> Any:
+async def graph_without_proposal() -> Any:
     chat = FakeChatModel(
         responses=[
             classify_turn(),
@@ -98,16 +95,16 @@ def graph_without_proposal() -> Any:
             propose_turn(None),
         ]
     )
-    return _build(chat)
+    return await _build(chat)
 
 
-def graph_with_restart(docker: FakeDocker) -> Any:
-    return _build(postgres_chat(), docker=docker)
+async def graph_with_restart(docker: FakeDocker) -> Any:
+    return await _build(postgres_chat(), docker=docker)
 
 
 @pytest.mark.asyncio
 async def test_health() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/health")
@@ -117,7 +114,7 @@ async def test_health() -> None:
 
 @pytest.mark.asyncio
 async def test_ask_sse_report() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         async with client.stream("POST", "/v1/ask", json={"question": "ping"}) as resp:
@@ -132,7 +129,7 @@ async def test_ask_hitl_then_resume_yes() -> None:
     until the ask ASGI call finishes, so POST-from-inside-aiter_lines deadlocks.
     """
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     app = _app(runner)
 
     async def resume_when_waiting() -> None:
@@ -170,7 +167,7 @@ async def test_ask_hitl_then_resume_yes() -> None:
 
 @pytest.mark.asyncio
 async def test_resume_unknown_run_returns_404() -> None:
-    app = _app(LangGraphRunner(graph_without_proposal(), SilentLogger()))
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.post(
@@ -183,7 +180,7 @@ async def test_resume_unknown_run_returns_404() -> None:
 @pytest.mark.asyncio
 async def test_ask_disconnect_cancels_hitl() -> None:
     docker = FakeDocker()
-    runner = LangGraphRunner(graph_with_restart(docker), SilentLogger())
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     app = _app(runner)
 
     async def do_ask() -> None:
@@ -218,7 +215,8 @@ async def test_ask_disconnect_cancels_hitl() -> None:
 async def test_ingest_queues_job() -> None:
     scheduler = FakeScheduler(task_id="queued-1")
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()), scheduler=scheduler
+        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
+        scheduler=scheduler,
     )
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -233,7 +231,7 @@ async def test_ingest_status_returns_result() -> None:
     scheduler = FakeScheduler(task_id="queued-1", count=3)
     logger = RecordingLogger()
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
         scheduler=scheduler,
         logger=logger,
     )
@@ -263,7 +261,7 @@ async def test_ingest_status_logs_failure() -> None:
     )
     logger = RecordingLogger()
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
         scheduler=scheduler,
         logger=logger,
     )
@@ -283,7 +281,7 @@ async def test_ingest_status_logs_started() -> None:
     scheduler = FakeScheduler(task_id="queued-1", status="started")
     logger = RecordingLogger()
     app = _app(
-        LangGraphRunner(graph_without_proposal(), SilentLogger()),
+        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
         scheduler=scheduler,
         logger=logger,
     )

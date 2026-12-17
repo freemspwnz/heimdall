@@ -19,8 +19,8 @@ CLASSIFY_SYSTEM = f"""\
 """
 
 
-def build_classify_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
-    selector = SemanticSimilarityExampleSelector.from_examples(
+async def build_classify_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
+    selector = await SemanticSimilarityExampleSelector.afrom_examples(
         CLASSIFY_EXAMPLES,
         embeddings,
         InMemoryVectorStore,

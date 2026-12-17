@@ -103,7 +103,7 @@ async def _propose(
         },
         ensure_ascii=False,
     )
-    node = propose(
+    node = await propose.create(
         FakeChatModel(responses=[AIMessage(content=body)]),
         FakeEmbedder(),
         SilentLogger(),
@@ -200,7 +200,7 @@ async def test_propose_logs_action_when_restart_stands() -> None:
         ensure_ascii=False,
     )
     logger = RecordingLogger()
-    node = propose(
+    node = await propose.create(
         FakeChatModel(responses=[AIMessage(content=body)]),
         FakeEmbedder(),
         logger,
@@ -224,7 +224,7 @@ async def test_propose_logs_skip_when_not_down() -> None:
         ensure_ascii=False,
     )
     logger = RecordingLogger()
-    node = propose(
+    node = await propose.create(
         FakeChatModel(responses=[AIMessage(content=body)]),
         FakeEmbedder(),
         logger,

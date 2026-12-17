@@ -20,8 +20,8 @@ DIAGNOSE_SYSTEM = (
 )
 
 
-def build_diagnose_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
-    selector = SemanticSimilarityExampleSelector.from_examples(
+async def build_diagnose_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
+    selector = await SemanticSimilarityExampleSelector.afrom_examples(
         DIAGNOSE_EXAMPLES,
         embeddings,
         InMemoryVectorStore,

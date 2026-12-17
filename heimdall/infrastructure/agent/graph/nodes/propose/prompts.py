@@ -26,8 +26,8 @@ PROPOSE_SYSTEM = (
 )
 
 
-def build_propose_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
-    selector = SemanticSimilarityExampleSelector.from_examples(
+async def build_propose_prompt(embeddings: Embeddings) -> ChatPromptTemplate:
+    selector = await SemanticSimilarityExampleSelector.afrom_examples(
         PROPOSE_EXAMPLES,
         embeddings,
         InMemoryVectorStore,
