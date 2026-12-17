@@ -1,6 +1,7 @@
 import asyncio
 import json
-from dataclasses import asdict, dataclass, field
+import time
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,17 +19,9 @@ from tests.support import SilentLogger
 from evals.model.metrics import format_summary, summarize
 from evals.model.types import CaseOutcome, MetricsSummary
 
+from .metrics import retrieval_report
 from .scoring import first_hit_rank, score_hit
-
-
-@dataclass
-class RagCaseDetail:
-    case_id: str
-    tags: list[str]
-    failures: list[str]
-    question: str
-    sources: list[str] = field(default_factory=list)
-    first_hit: int | None = None
+from .types import RagCaseDetail
 
 
 class RagEvalsRunner:
@@ -69,8 +62,11 @@ class RagEvalsRunner:
                 tags = list(case.get("tags") or [])
                 question = str(case.get("question", ""))
                 expect = case.get("expect") or {}
+                latency_ms: float | None = None
                 try:
+                    started = time.perf_counter()
                     docs = await store.asimilarity_search(question, k=self._k)
+                    latency_ms = (time.perf_counter() - started) * 1000.0
                     sources = [
                         str(doc.metadata.get("source", ""))
                         for doc in docs
@@ -91,15 +87,21 @@ class RagEvalsRunner:
                     question=question,
                     sources=sources,
                     first_hit=hit,
+                    latency_ms=latency_ms,
                 )
                 details.append(detail)
                 outcomes.append(
                     CaseOutcome(case_id=case_id, tags=tags, failures=failures)
                 )
+                latency_s = (
+                    f" latency_ms={latency_ms:.1f}" if latency_ms is not None else ""
+                )
                 if failures:
-                    print(f"FAIL {case_id}: {failures} sources={sources}")
+                    print(f"FAIL {case_id}: {failures} sources={sources}{latency_s}")
                 else:
-                    print(f"PASS {case_id} first_hit={hit} sources={sources}")
+                    print(
+                        f"PASS {case_id} first_hit={hit} sources={sources}{latency_s}"
+                    )
 
         summary = summarize(outcomes)
         self.write_results(summary, details)
@@ -122,11 +124,12 @@ class RagEvalsRunner:
         self.RESULTS.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         res_path = self.RESULTS / f"baseline-{timestamp}.json"
+        report = retrieval_report(details, k=self._k)
         payload = {
             "mode": "baseline",
             "k": self._k,
             "summary": asdict(summary),
-            "hit_at_k": summary.passed / summary.total if summary.total else 0.0,
+            "retrieval": report,
             "cases": [asdict(d) for d in details],
         }
         res_path.write_text(
@@ -135,7 +138,24 @@ class RagEvalsRunner:
         )
         print(f"Wrote {res_path}")
         print(f"\n{format_summary(summary)}")
-        print(f"hit@{self._k}={payload['hit_at_k']:.2%}")
+        hit1 = report["hit_at_1"]
+        hitk = report[f"hit_at_{self._k}"]
+        print(
+            f"hit@1={hit1['rate']:.2%} ({hit1['passed']}/{hit1['total']})  "
+            f"hit@{self._k}={hitk['rate']:.2%} ({hitk['passed']}/{hitk['total']})"
+        )
+        print(f"mrr={report['mrr']:.4f}")
+        fh = report["first_hit"]
+        print(
+            f"first_hit mean={fh['mean']:.3f} median={fh['median']:.3f} "
+            f"(n={fh['count']})"
+        )
+        lat = report["latency_ms"]
+        if lat["count"]:
+            print(
+                f"latency_ms p50={lat['p50']:.1f} p95={lat['p95']:.1f} "
+                f"mean={lat['mean']:.1f} (n={lat['count']})"
+            )
         if summary.passed < summary.total:
             print("Failed cases:")
             for detail in details:
