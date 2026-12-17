@@ -2,18 +2,19 @@
 
 ## Когда
 
-Сервис за Traefik не открывается: HTTP 404 (маршрут не найден) или 502 (бэкенд недоступен); пользователь спрашивает про прокси или конкретное приложение.
+Сервис за Traefik не открывается: HTTP 404 (маршрут не найден) или 502 (бэкенд недоступен); вопрос про прокси, TLS или «сайт не открывается» при живом DNS.
 
 ## Куда смотреть
 
-1. Логи `traefik` в Loki или `docker logs traefik` — ошибки роутинга, upstream, TLS.
-2. Контейнер бэкенда из вопроса или инвентаря.
-3. `docker inspect traefik` и inspect бэкенда — статус, health, сеть.
-4. Бэкенд не running, а traefik running — проблема в бэкенде. Оба running и в логах traefik есть upstream — проблема в прокси.
+1. Loki / `docker logs` `traefik` — router, upstream, TLS.
+2. Бэкенд из вопроса или inventory (часто `gitea`) — `docker inspect` статуса и health.
+3. `docker inspect traefik` — сам прокси running?
+4. Бэкенд не running при живом traefik → чинить бэкенд по его ранбуку. Оба running и в логах traefik upstream/TLS → проблема прокси.
 
 ## Рестарт
 
-Рестарт `traefik` запрещён. Ответ по прокси — состояние: статус inspect, ошибки в логах прокси и бэкенда. Команду рестарта traefik не писать. Упавший бэкенд, кроме `postgres`, `redis`, `adguardhome` и `3x-ui`, рестартить можно. Живой Vaultwarden из-за 502 не рестартить; если контейнер хранилища не running, `docker restart vaultwarden` после подтверждения.
+Рестарт `traefik` запрещён. Команду рестарта traefik не писать.
+Упавший бэкенд из inventory, кроме never-restart (`postgres`, `redis`, `3x-ui`), можно предложить к рестарту после confirm — для demo это в первую очередь `gitea`, и только если inspect показывает не running / unhealthy / exited. Живой healthy бэкенд из-за 502 не рестартить.
 
 ```heimdall-calls
 docker_inspect container=traefik
