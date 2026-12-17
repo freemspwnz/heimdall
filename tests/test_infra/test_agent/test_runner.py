@@ -78,16 +78,20 @@ async def test_ask_yields_report_without_hitl() -> None:
 
 
 @pytest.mark.asyncio
-async def test_second_ask_while_busy_yields_busy() -> None:
+async def test_second_ask_while_hitl_is_not_rejected_busy() -> None:
     runner = LangGraphRunner(graph_that_waits_on_hitl(), SilentLogger())
-    gen = runner.start("first")
-    first = await gen.__anext__()
+    waiting = runner.start("first")
+    first = await waiting.__anext__()
     while first.type != "hitl":
-        first = await gen.__anext__()
-    busy = [e async for e in runner.start("second")]
-    assert busy[0].type == "busy"
+        first = await waiting.__anext__()
+
+    second = runner.start("second")
+    second_first = await second.__anext__()
+    assert second_first.type != "busy"
+    await second.aclose()
+
     await runner.decide(first.run_id, False)
-    rest = [e async for e in gen]
+    rest = [e async for e in waiting]
     assert any(e.type == "report" for e in rest)
 
 
@@ -126,13 +130,12 @@ async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
 
     assert docker.restart_calls == []
     assert any(e.type == "report" for e in rest)
-    assert not runner._lock.locked()
+    assert hitl.run_id not in runner._waiting
 
-    # Lock released: subsequent ask is not stuck on busy forever.
-    follow_up_gen = runner.start("ping")
-    first = await follow_up_gen.__anext__()
+    follow_up = runner.start("ping")
+    first = await follow_up.__anext__()
     assert first.type != "busy"
-    await follow_up_gen.aclose()
+    await follow_up.aclose()
 
 
 @pytest.mark.asyncio
@@ -143,21 +146,6 @@ async def test_runner_logs_start_and_done() -> None:
     assert any(e.type == "report" for e in events)
     assert any("ask start" in line and "ping line" in line for line in logger.lines)
     assert any("ask done" in line and "run_id=" in line for line in logger.lines)
-
-
-@pytest.mark.asyncio
-async def test_runner_logs_busy() -> None:
-    logger = RecordingLogger()
-    runner = LangGraphRunner(graph_that_waits_on_hitl(), logger)
-    gen = runner.start("first")
-    first = await gen.__anext__()
-    while first.type != "hitl":
-        first = await gen.__anext__()
-    busy = [e async for e in runner.start("second")]
-    assert busy[0].type == "busy"
-    assert any("ask busy" in line for line in logger.lines)
-    await runner.decide(first.run_id, False)
-    _ = [e async for e in gen]
 
 
 @pytest.mark.asyncio

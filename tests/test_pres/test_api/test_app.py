@@ -207,10 +207,10 @@ async def test_ask_disconnect_cancels_hitl() -> None:
     with pytest.raises(asyncio.CancelledError):
         await ask_task
     for _ in range(200):
-        if not runner._lock.locked() and not runner._waiting:
+        if not runner._waiting:
             break
         await asyncio.sleep(0.01)
-    assert not runner._lock.locked()
+    assert not runner._waiting
     assert docker.restart_calls == []
 
 

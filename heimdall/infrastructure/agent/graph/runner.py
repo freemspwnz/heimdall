@@ -12,7 +12,6 @@ from heimdall.application.protocols import Logger
 
 from .state import GraphState, is_interrupted, pending_action, report
 
-BUSY_TEXT = "agent is busy"
 BROKEN_PROPOSAL = "агент предложил действие, которое не удалось разобрать"
 
 
@@ -23,83 +22,73 @@ class LangGraphRunner:
         logger: Logger,
     ) -> None:
         self._graph = graph
-        self._lock = asyncio.Lock()
         self._waiting: dict[str, asyncio.Future[bool]] = {}
         self._logger = logger.bind(module=self.__class__.__name__)
 
     async def start(self, question: str) -> AsyncIterator[RunEvent]:
-        if self._lock.locked():
-            self._logger.warning("ask busy")
-            yield RunEvent(type="busy", text=BUSY_TEXT)
-            return
-
-        await self._lock.acquire()
         run_id = str(uuid4())
         config: RunnableConfig = {"configurable": {"thread_id": run_id}}
         q = question.replace("\n", " ")
         self._logger.info("ask start run_id={} question={!r}", run_id, q)
         try:
-            try:
-                payload: GraphState | Command[Any] = self._initial_state(question)
-                while True:
-                    async for update in self._graph.astream(
-                        payload,
-                        config,
-                        stream_mode="updates",
-                    ):
-                        if not isinstance(update, dict):
-                            continue
-                        for node_name in update:
-                            if node_name == "__interrupt__":
-                                continue
-                            yield RunEvent(
-                                type="status",
-                                text=str(node_name),
-                                run_id=run_id,
-                            )
-
-                    state = await self._read_state(config)
-                    if is_interrupted(state):
-                        action = pending_action(state)
-                        if action is None:
-                            self._logger.error("ask broken_proposal run_id={}", run_id)
-                            yield RunEvent(
-                                type="error",
-                                text=BROKEN_PROPOSAL,
-                                run_id=run_id,
-                            )
-                            return
-                        decision_future = self._register_wait(run_id)
-                        self._logger.info(
-                            "ask hitl run_id={} tool={} target={}",
-                            run_id,
-                            action.tool,
-                            action.target,
-                        )
-                        yield RunEvent(
-                            type="hitl",
-                            run_id=run_id,
-                            action=action,
-                        )
-                        decision = await self._await_decision(run_id, decision_future)
-                        self._logger.debug(
-                            "ask resume run_id={} accepted={}", run_id, decision
-                        )
-                        payload = Command(resume="yes" if decision else "no")
+            payload: GraphState | Command[Any] = self._initial_state(question)
+            while True:
+                async for update in self._graph.astream(
+                    payload,
+                    config,
+                    stream_mode="updates",
+                ):
+                    if not isinstance(update, dict):
                         continue
+                    for node_name in update:
+                        if node_name == "__interrupt__":
+                            continue
+                        yield RunEvent(
+                            type="status",
+                            text=str(node_name),
+                            run_id=run_id,
+                        )
 
-                    self._logger.info("ask done run_id={}", run_id)
-                    yield RunEvent(
-                        type="report",
-                        text=report(state),
-                        run_id=run_id,
+                state = await self._read_state(config)
+                if is_interrupted(state):
+                    action = pending_action(state)
+                    if action is None:
+                        self._logger.error("ask broken_proposal run_id={}", run_id)
+                        yield RunEvent(
+                            type="error",
+                            text=BROKEN_PROPOSAL,
+                            run_id=run_id,
+                        )
+                        return
+                    decision_future = self._register_wait(run_id)
+                    self._logger.info(
+                        "ask hitl run_id={} tool={} target={}",
+                        run_id,
+                        action.tool,
+                        action.target,
                     )
-                    return
-            except Exception as exc:
-                self._logger.exception("ask failed run_id={}", run_id)
-                yield RunEvent(type="error", text=str(exc), run_id=run_id)
-        finally:
-            self._lock.release()
+                    yield RunEvent(
+                        type="hitl",
+                        run_id=run_id,
+                        action=action,
+                    )
+                    decision = await self._await_decision(run_id, decision_future)
+                    self._logger.debug(
+                        "ask resume run_id={} accepted={}", run_id, decision
+                    )
+                    payload = Command(resume="yes" if decision else "no")
+                    continue
+
+                self._logger.info("ask done run_id={}", run_id)
+                yield RunEvent(
+                    type="report",
+                    text=report(state),
+                    run_id=run_id,
+                )
+                return
+        except Exception as exc:
+            self._logger.exception("ask failed run_id={}", run_id)
+            yield RunEvent(type="error", text=str(exc), run_id=run_id)
 
     async def decide(
         self, run_id: str, accepted: bool
