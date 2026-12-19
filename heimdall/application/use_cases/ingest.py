@@ -3,9 +3,8 @@ from uuid import uuid4
 
 from langchain_core.documents import Document
 
-from heimdall.application.protocols import Logger, Splitter, VectorStore
-
 from ..exceptions import KnowledgeUnavailable
+from ..protocols import Logger, Splitter, VectorStore
 
 
 class Ingest:

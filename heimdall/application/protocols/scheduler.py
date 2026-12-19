@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from heimdall.application.models import TaskResult
+from ..models import TaskResult
 
 
 class Scheduler(Protocol):

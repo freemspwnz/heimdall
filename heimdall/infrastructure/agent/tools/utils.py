@@ -2,8 +2,8 @@ from collections.abc import Awaitable, Callable
 
 from heimdall.application.exceptions import HttpError
 from heimdall.application.protocols import Logger
-from heimdall.infrastructure.aiohttp import build_timeout
 
+from ...aiohttp import build_timeout
 from ...constants import HTTP_TIMEOUT_SECONDS
 from .results import ToolResult
 

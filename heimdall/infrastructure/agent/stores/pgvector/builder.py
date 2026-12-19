@@ -11,7 +11,6 @@ from langchain_postgres.v2.hybrid_search_config import (
 )
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import create_async_engine
-from langchain_postgres import PGEngine
 
 from heimdall.application.protocols import Logger
 
