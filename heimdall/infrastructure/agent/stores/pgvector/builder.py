@@ -1,5 +1,6 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 from asyncpg.exceptions import DuplicateTableError
 from langchain_core.embeddings import Embeddings
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from heimdall.application.protocols import Logger
 
 from ....constants import RETRIEVE_TOP_K
+from .indexes import build_index
 from .store import LCPGVectorStore
 
 
@@ -31,7 +33,7 @@ async def open_pgvectorstore(
     # the name back. Insert then skips content_tsv and fails on NOT NULL,
     # sparse search falls back to to_tsvector(content) without the GIN
     # index, and aapply_hybrid_search_index builds an expression index.
-    config = HybridSearchConfig(
+    hs_config = HybridSearchConfig(
         tsv_column="content_tsv",
         tsv_lang="pg_catalog.simple",
         fusion_function=reciprocal_rank_fusion,
@@ -39,20 +41,16 @@ async def open_pgvectorstore(
         primary_top_k=20,  # vector candidates
         secondary_top_k=20,  # FTS candidates
     )
+    idx, query_ops = build_index("hnsw")
 
     try:
-        try:
-            await engine.ainit_vectorstore_table(
-                table_name="heimdall",
-                vector_size=768,
-                metadata_columns=[Column("source", "TEXT")],
-                hybrid_search_config=config,
-            )
-
-        except ProgrammingError as e:
-            cause = getattr(e.orig, "__cause__", None)
-            if not isinstance(cause, DuplicateTableError):
-                raise
+        await _if_not_exists(
+            engine.ainit_vectorstore_table,
+            table_name="heimdall",
+            vector_size=768,
+            metadata_columns=[Column("source", "TEXT")],
+            hybrid_search_config=hs_config,
+        )
 
         store = await AsyncPGVectorStore.create(
             engine=engine,
@@ -60,15 +58,28 @@ async def open_pgvectorstore(
             table_name="heimdall",
             metadata_columns=["source"],
             k=RETRIEVE_TOP_K,
-            hybrid_search_config=config,
+            index_query_options=query_ops,
+            hybrid_search_config=hs_config,
         )
 
-        try:
-            await store.aapply_hybrid_search_index()
-        except Exception:
-            pass
+        await _if_not_exists(store.aapply_hybrid_search_index)
 
-        yield LCPGVectorStore(store=store, config=config, logger=logger)
+        if not await store.is_valid_index(idx.name):
+            await _if_not_exists(store.aapply_vector_index, index=idx)
+
+        yield LCPGVectorStore(store=store, config=hs_config, logger=logger)
 
     finally:
         await engine.close()
+
+
+async def _if_not_exists[T](
+    foo: Callable[..., Awaitable[T]], *args: Any, **kwargs: Any
+) -> T | None:
+    try:
+        return await foo(*args, **kwargs)
+    except ProgrammingError as e:
+        cause = getattr(e.orig, "__cause__", None)
+        if not isinstance(cause, DuplicateTableError):
+            raise
+    return None

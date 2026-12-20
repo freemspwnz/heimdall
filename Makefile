@@ -59,5 +59,5 @@ evals-offline: ## Run offline agent contract evals
 evals-live: ## Run live agent contract evals
 	$(UV) pytest $(EVALS) -m live -s --no-cov
 
-evals-rag: ## RAG retrieval baseline (local embedder + Postgres)
+evals-rag: ## RAG retrieval (local embedder + Postgres)
 	$(UV) pytest $(RAG_EVALS) -m live -s --no-cov

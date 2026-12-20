@@ -123,10 +123,10 @@ class RagEvalsRunner:
     ) -> None:
         self.RESULTS.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        res_path = self.RESULTS / f"baseline-{timestamp}.json"
+        res_path = self.RESULTS / f"hybrid-hnsw-{timestamp}.json"
         report = retrieval_report(details, k=self._k)
         payload = {
-            "mode": "baseline",
+            "mode": "hybrid-hnsw",
             "k": self._k,
             "summary": asdict(summary),
             "retrieval": report,

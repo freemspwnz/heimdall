@@ -1,6 +1,6 @@
 # Шаблон RAG retrieval-кейса (этот файл раннер не подхватывает).
 #
-# Baseline: local embedder + pgvector similarity_search(k=5), без графа.
+# hybrid-hnsw: local embedder + pgvector hybrid search(k=5), без графа.
 # expect.sources_any — хотя бы один source в top-k (как в metadata ingest:
 #   inventory.md | runbooks/<name>.md; допускается короткое имя postgres.md).
 #
