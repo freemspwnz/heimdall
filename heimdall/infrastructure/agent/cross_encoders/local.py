@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 from langchain_core.cross_encoders import BaseCrossEncoder
@@ -34,9 +33,6 @@ class LocalCrossEncoder(BaseCrossEncoder):
         self._logger.debug("score pairs={}", len(text_pairs))
         raw = self._model.predict(text_pairs, show_progress_bar=False)
         return self._as_scores(raw)
-
-    async def ascore(self, text_pairs: list[tuple[str, str]]) -> list[float]:
-        return await asyncio.to_thread(self.score, text_pairs)
 
     @staticmethod
     def _as_scores(raw: Any) -> list[float]:
