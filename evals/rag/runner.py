@@ -9,10 +9,16 @@ from typing import Any
 import yaml
 from dotenv import load_dotenv
 from heimdall.application.use_cases import Ingest
+from heimdall.infrastructure.agent.compressors import RerankCompressor
+from heimdall.infrastructure.agent.cross_encoders import (
+    LocalCrossEncoder,
+    load_cross_encoder,
+)
 from heimdall.infrastructure.agent.embedders import build_embedder
+from heimdall.infrastructure.agent.retrievers import RerankRetriever
 from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.stores import open_pgvectorstore
-from heimdall.infrastructure.constants import RETRIEVE_TOP_K
+from heimdall.infrastructure.constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
 from heimdall.infrastructure.settings import Settings
 from tests.support import SilentLogger
 
@@ -30,6 +36,8 @@ class RagEvalsRunner:
     PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
     def __init__(self, *, k: int = RETRIEVE_TOP_K) -> None:
+        if k > RETRIEVE_FETCH_K:
+            raise ValueError(f"eval k={k} exceeds fetch_k={RETRIEVE_FETCH_K}")
         self._k = k
 
     async def run(self) -> MetricsSummary:
@@ -47,6 +55,16 @@ class RagEvalsRunner:
         outcomes: list[CaseOutcome] = []
 
         embedder = build_embedder(settings, asyncio.Semaphore(1), logger)
+        encoder = LocalCrossEncoder(
+            model=load_cross_encoder(),
+            logger=logger,
+        )
+        encoder.score([("warmup", "warmup")])
+        compressor = RerankCompressor(
+            encoder=encoder,
+            logger=logger,
+            top_n=RETRIEVE_FETCH_K,
+        )
         async with open_pgvectorstore(settings.postgres_dsn, embedder, logger) as store:
             ingest = Ingest(
                 knowledge_dir,
@@ -57,6 +75,14 @@ class RagEvalsRunner:
             count = await ingest()
             print(f"Ingested {count} chunks from {knowledge_dir}")
 
+            retriever = RerankRetriever(
+                store=store,
+                compressor=compressor,
+                logger=logger,
+                fetch_k=RETRIEVE_FETCH_K,
+                top_k=self._k,
+            )
+
             for case in cases:
                 case_id = str(case.get("id", "unknown"))
                 tags = list(case.get("tags") or [])
@@ -65,7 +91,7 @@ class RagEvalsRunner:
                 latency_ms: float | None = None
                 try:
                     started = time.perf_counter()
-                    docs = await store.asimilarity_search(question, k=self._k)
+                    docs = await retriever.ainvoke(question)
                     latency_ms = (time.perf_counter() - started) * 1000.0
                     sources = [
                         str(doc.metadata.get("source", ""))
@@ -123,11 +149,12 @@ class RagEvalsRunner:
     ) -> None:
         self.RESULTS.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        res_path = self.RESULTS / f"hybrid-hnsw-{timestamp}.json"
+        res_path = self.RESULTS / f"hybrid-hnsw-rerank-{timestamp}.json"
         report = retrieval_report(details, k=self._k)
         payload = {
-            "mode": "hybrid-hnsw",
+            "mode": "hybrid-hnsw-rerank",
             "k": self._k,
+            "fetch_k": RETRIEVE_FETCH_K,
             "summary": asdict(summary),
             "retrieval": report,
             "cases": [asdict(d) for d in details],

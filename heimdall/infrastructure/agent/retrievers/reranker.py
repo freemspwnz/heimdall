@@ -28,7 +28,6 @@ class RerankRetriever(BaseRetriever):
     def _get_relevant_documents(
         self, query: str, *, run_manager: CallbackManagerForRetrieverRun
     ) -> list[Document]:
-        del run_manager
         self._logger.debug("retrieve query={}", query)
         documents = self.store.similarity_search(query, k=self.fetch_k)
         self._logger.debug("retrieve fetched={}", len(documents))
@@ -40,7 +39,6 @@ class RerankRetriever(BaseRetriever):
     async def _aget_relevant_documents(
         self, query: str, *, run_manager: AsyncCallbackManagerForRetrieverRun
     ) -> list[Document]:
-        del run_manager
         self._logger.debug("retrieve query={}", query)
         documents = await self.store.asimilarity_search(query, k=self.fetch_k)
         self._logger.debug("retrieve fetched={}", len(documents))
