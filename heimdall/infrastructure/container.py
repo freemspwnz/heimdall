@@ -16,7 +16,7 @@ from heimdall.application.protocols import (
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import build_graph
-from .agent.embedders import build_embedder
+from .agent.embedders import build_embeddings
 from .agent.splitters import MarkdownSplitter
 from .agent.stores import PGVectorStore, open_pgvectorstore
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
@@ -28,13 +28,13 @@ class Container:
     def __init__(
         self,
         settings: Settings,
-        embedder: Embeddings,
+        embeddings: Embeddings,
         store: PGVectorStore,
         graph: Graph,
         logger: Logger,
     ) -> None:
         self._settings = settings
-        self._embedder = embedder
+        self._embeddings = embeddings
         self._store = store
         self._graph = graph
         self._logger = logger
@@ -50,14 +50,14 @@ class Container:
             semaphore = asyncio.Semaphore(1)
             http = AiohttpClient(tcp_session, logger)
             unix = AiohttpClient(unix_session, logger)
-            embedder = build_embedder(settings, semaphore, logger, http)
+            embeddings = build_embeddings(settings, semaphore, http, logger)
             store = await stack.enter_async_context(
-                open_pgvectorstore(settings.postgres_dsn, embedder, logger)
+                open_pgvectorstore(settings.postgres_dsn, embeddings, logger)
             )
             graph = await stack.enter_async_context(
-                build_graph(settings, store, embedder, semaphore, http, unix, logger)
+                build_graph(settings, store, embeddings, semaphore, http, unix, logger)
             )
-            yield cls(settings, embedder, store, graph, logger)
+            yield cls(settings, embeddings, store, graph, logger)
 
     @property
     def logger(self) -> Logger:

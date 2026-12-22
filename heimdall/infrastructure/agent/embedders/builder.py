@@ -11,11 +11,11 @@ from .local import LocalEmbedder, load_sentence_transformer
 from .prefixes import _embedder_prefixes
 
 
-def build_embedder(
+def build_embeddings(
     settings: Settings,
     semaphore: asyncio.Semaphore,
-    logger: Logger,
     http: HttpClient,
+    logger: Logger,
 ) -> Embeddings:
     query_prefix, passage_prefix = _embedder_prefixes(settings.embedder_prefixes)
     if settings.embedder_type == "gigachat":

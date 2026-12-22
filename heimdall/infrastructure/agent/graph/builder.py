@@ -44,7 +44,7 @@ from .state import GraphState
 async def build_graph(
     settings: Settings,
     store: VectorStore,
-    embedder: Embeddings,
+    embeddings: Embeddings,
     semaphore: asyncio.Semaphore,
     http: HttpClient,
     unix: HttpClient,
@@ -75,7 +75,7 @@ async def build_graph(
         )
 
         graph = StateGraph(GraphState)
-        graph.add_node("classify", await classify.create(chat, embedder, logger))
+        graph.add_node("classify", await classify.create(chat, embeddings, logger))
         graph.add_node(
             "retrieve",
             retrieve(
@@ -87,8 +87,8 @@ async def build_graph(
         graph.add_node("investigate", investigate(chat, toolkit.get_tools(), logger))
         graph.add_node("tools", ToolNode(toolkit.get_tools()))
         graph.add_node("answer", answer(chat, logger))
-        graph.add_node("diagnose", await diagnose.create(chat, embedder, logger))
-        graph.add_node("propose", await propose.create(chat, embedder, logger))
+        graph.add_node("diagnose", await diagnose.create(chat, embeddings, logger))
+        graph.add_node("propose", await propose.create(chat, embeddings, logger))
         graph.add_node("confirm", confirm(logger))
         graph.add_node("execute", execute(docker, logger))
         graph.add_node("verify", verify(chat, docker, logger))

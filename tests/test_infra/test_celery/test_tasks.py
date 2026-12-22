@@ -37,7 +37,7 @@ async def test_ingest_task_logs_start_and_done(
         lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(
-        "heimdall.infrastructure.celery.tasks.build_embedder",
+        "heimdall.infrastructure.celery.tasks.build_embeddings",
         lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(
@@ -83,7 +83,7 @@ async def test_ingest_task_logs_failure(monkeypatch: pytest.MonkeyPatch) -> None
         lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(
-        "heimdall.infrastructure.celery.tasks.build_embedder",
+        "heimdall.infrastructure.celery.tasks.build_embeddings",
         lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(

@@ -104,7 +104,7 @@ async def test_llamacpp_embeddings_documents_and_query_use_prefixes() -> None:
         "input": ["passage: doc a", "passage: doc b"],
     }
     timeout = first.kwargs["timeout"]
-    assert timeout.total == 30.0
+    assert timeout.total == 60.0
     assert http.post.call_args_list[1].kwargs["json"]["input"] == ["query: q"]
 
 
@@ -164,7 +164,7 @@ async def test_llamacpp_embeddings_timeout_on_aembed_query_raises() -> None:
     resp.text = AsyncMock(side_effect=TimeoutError())
     http = _http(resp)
     embedder = _embedder(http)
-    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 30s"):
+    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 60s"):
         await embedder.aembed_query("q")
 
 
@@ -174,7 +174,7 @@ async def test_llamacpp_embeddings_timeout_on_embed_documents_raises() -> None:
     resp.text = AsyncMock(side_effect=TimeoutError())
     http = _http(resp)
     embedder = _embedder(http)
-    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 30s"):
+    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 60s"):
         await _embed_documents(embedder, ["doc"])
 
 

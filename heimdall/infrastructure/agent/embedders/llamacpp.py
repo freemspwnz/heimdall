@@ -1,7 +1,6 @@
 import asyncio
 import json
 from collections.abc import Coroutine
-from typing import TypeVar
 
 from langchain_core.embeddings import Embeddings
 
@@ -11,11 +10,9 @@ from heimdall.application.protocols import HttpClient, Logger
 from ...aiohttp import build_timeout
 from .prefixes import _apply_prefix
 
-_T = TypeVar("_T")
-
 
 class LlamaCppEmbeddings(Embeddings):
-    _EMBED_TIMEOUT_SECONDS = 30.0
+    _EMBED_TIMEOUT_SECONDS = 60.0
 
     def __init__(
         self,
@@ -59,7 +56,7 @@ class LlamaCppEmbeddings(Embeddings):
             raise EmbeddingsUnavailable(str(exc)) from exc
         return vectors[0]
 
-    def _run(self, coro: Coroutine[object, object, _T]) -> _T:
+    def _run[T](self, coro: Coroutine[object, object, T]) -> T:
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)
         return future.result()
 

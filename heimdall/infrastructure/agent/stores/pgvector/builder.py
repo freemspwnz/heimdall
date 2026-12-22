@@ -10,6 +10,7 @@ from langchain_postgres.v2.hybrid_search_config import (
     HybridSearchConfig,
     reciprocal_rank_fusion,
 )
+from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -21,10 +22,8 @@ from .store import PGVectorStore
 
 @asynccontextmanager
 async def open_pgvectorstore(
-    url: str, embedding: Embeddings, logger: Logger
+    url: str, embeddings: Embeddings, logger: Logger
 ) -> AsyncIterator[PGVectorStore]:
-
-    engine = PGEngine.from_engine(create_async_engine(url))
 
     # Keep tsv_column="content_tsv". The table already has this NOT NULL
     # column and GIN index langchain_tsv_index. An empty string means
@@ -42,18 +41,47 @@ async def open_pgvectorstore(
     )
     idx, query_ops = build_index("hnsw")
 
+    probe = await embeddings.aembed_query("test")
+    vector_size = len(probe)
+    if vector_size == 0:
+        raise ValueError("Embeddings returned an empty vector")
+
+    sqla_engine = create_async_engine(url)
+    lc_engine = PGEngine.from_engine(sqla_engine)
+
     try:
         await _if_not_exists(
-            engine.ainit_vectorstore_table,
+            lc_engine.ainit_vectorstore_table,
             table_name="heimdall",
-            vector_size=768,
+            vector_size=vector_size,
             metadata_columns=[Column("source", "TEXT")],
             hybrid_search_config=hs_config,
         )
 
+        async with sqla_engine.connect() as conn:
+            result = await conn.execute(
+                text(
+                    """
+                    SELECT format_type(a.atttypid, a.atttypmod)
+                    FROM pg_attribute AS a
+                    JOIN pg_class AS c ON c.oid = a.attrelid
+                    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                    AND c.relname = 'heimdall'
+                    AND a.attname = 'embedding'
+                    AND a.attnum > 0
+                    AND NOT a.attisdropped
+                    """
+                )
+            )
+            typ = result.scalar_one_or_none()
+
+        if typ != f"vector({vector_size})":
+            raise ValueError(f"Database vector size mismatch: {typ} != {vector_size}")
+
         store = await AsyncPGVectorStore.create(
-            engine=engine,
-            embedding_service=embedding,
+            engine=lc_engine,
+            embedding_service=embeddings,
             table_name="heimdall",
             metadata_columns=["source"],
             index_query_options=query_ops,
@@ -68,7 +96,7 @@ async def open_pgvectorstore(
         yield PGVectorStore(store=store, config=hs_config, logger=logger)
 
     finally:
-        await engine.close()
+        await lc_engine.close()
 
 
 async def _if_not_exists[T](

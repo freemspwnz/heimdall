@@ -6,7 +6,7 @@ from celery import Task
 from heimdall.application.protocols import Logger
 from heimdall.application.use_cases import Ingest
 
-from ..agent.embedders import build_embedder
+from ..agent.embedders import build_embeddings
 from ..agent.splitters import MarkdownSplitter
 from ..agent.stores import open_pgvectorstore
 from ..aiohttp import AiohttpClient, build_tcp_session
@@ -37,11 +37,11 @@ class IngestTask(Task[[], int]):
         try:
             async with build_tcp_session() as session:
                 http = AiohttpClient(session, self.logger)
-                embedder = build_embedder(
-                    self.settings, asyncio.Semaphore(1), self.logger, http
+                embeddings = build_embeddings(
+                    self.settings, asyncio.Semaphore(1), http, self.logger
                 )
                 async with open_pgvectorstore(
-                    self.settings.postgres_dsn, embedder, self.logger
+                    self.settings.postgres_dsn, embeddings, self.logger
                 ) as store:
                     count = await Ingest(
                         Path(self.settings.knowledge_dir),

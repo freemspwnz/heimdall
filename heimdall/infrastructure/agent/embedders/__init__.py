@@ -1,4 +1,4 @@
-from .builder import build_embedder
+from .builder import build_embeddings
 from .fake import FakeEmbedder, RAGFakeEmbedder
 from .gigachat import GigaChatEmbedder, build_giga_embedder
 from .llamacpp import LlamaCppEmbeddings
@@ -10,7 +10,7 @@ __all__ = [
     "LlamaCppEmbeddings",
     "LocalEmbedder",
     "RAGFakeEmbedder",
-    "build_embedder",
+    "build_embeddings",
     "build_giga_embedder",
     "load_sentence_transformer",
 ]

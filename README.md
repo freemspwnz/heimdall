@@ -27,9 +27,9 @@ cp .env.example .env
 
 Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses `EMBEDDER_MODEL`; the first run downloads the embedding model from Hugging Face (~1 GB). Set `EMBEDDER_TYPE=gigachat` and `EMBEDDER_MODEL=Embeddings` only if your GigaChat plan includes embeddings. Set `EMBEDDER_TYPE=llamacpp` and `EMBEDDER_URL` to embed against an external llama.cpp `/v1/embeddings` server.
 
-`EMBEDDER_PREFIXES=e5` (default) prepends `query: ` / `passage: ` for E5-like models. Set `EMBEDDER_PREFIXES=none` for models that expect raw text. Changing prefixes requires re-ingest.
+`EMBEDDER_PREFIXES=e5` (default) prepends `query: ` / `passage: ` for E5-like models. Set `EMBEDDER_PREFIXES=none` for models that expect raw text. Changing prefixes requires re-ingest. Consider re-ingesting after switching the embeddings model.
 
-The pgvector store is created as `vector(768)`, so only 768-dimensional embedding models are supported (for example `intfloat/multilingual-e5-base` in GGUF via llama.cpp).
+On startup the store probes the embedder and creates the `heimdall` table with that vector size. The default `intfloat/multilingual-e5-base` model is 768-dimensional. If the existing `embedding` column has a different size, startup fails until the table is dropped.
 
 Fallback vector search fetches 20 candidates, reranks them with `CROSS_ENCODER_TYPE=local` (`CROSS_ENCODER_MODEL`, default `BAAI/bge-reranker-v2-m3`), and keeps 5. The first local rerank run also downloads that model. Set `CROSS_ENCODER_TYPE=llamacpp` and `CROSS_ENCODER_URL` to score against an external llama.cpp `/v1/rerank` server.
 
@@ -41,13 +41,13 @@ CREATE DATABASE heimdall;
 CREATE EXTENSION vector;
 ```
 
-If you previously indexed with another embedder or prefix policy, drop the old table before re-ingest so stored vectors match the current settings. The table is always recreated as `vector(768)`; dropping it alone does not enable models with a different dimension.
+If you previously indexed with another embedder, prefix policy, or embedding dimension, drop the old table and re-ingest so stored vectors match the current settings. After a drop, the next startup recreates the table with the current embedder's vector size.
 
 ```sql
 DROP TABLE IF EXISTS heimdall;
 ```
 
-On startup the store creates the `heimdall` table when missing and ignores «already exists», so a normal restart does not require a drop.
+On startup the store creates the `heimdall` table when missing and keeps an existing table of the same vector size, so a normal restart with the same embedder does not require a drop.
 
 Start the runtime and a Celery worker (ingest needs Redis + worker), then open the client REPL:
 

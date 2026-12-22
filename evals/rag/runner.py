@@ -14,7 +14,7 @@ from heimdall.infrastructure.agent.cross_encoders import (
     LocalCrossEncoder,
     load_cross_encoder,
 )
-from heimdall.infrastructure.agent.embedders import build_embedder
+from heimdall.infrastructure.agent.embedders import build_embeddings
 from heimdall.infrastructure.agent.retrievers import RerankRetriever
 from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.stores import open_pgvectorstore
@@ -57,7 +57,7 @@ class RagEvalsRunner:
 
         async with build_tcp_session() as session:
             http = AiohttpClient(session, logger)
-            embedder = build_embedder(settings, asyncio.Semaphore(1), logger, http)
+            embeddings = build_embeddings(settings, asyncio.Semaphore(1), http, logger)
             encoder = LocalCrossEncoder(
                 model=load_cross_encoder(),
                 logger=logger,
@@ -69,7 +69,7 @@ class RagEvalsRunner:
                 top_n=RETRIEVE_FETCH_K,
             )
             async with open_pgvectorstore(
-                settings.postgres_dsn, embedder, logger
+                settings.postgres_dsn, embeddings, logger
             ) as store:
                 ingest = Ingest(
                     knowledge_dir,
