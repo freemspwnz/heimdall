@@ -14,11 +14,11 @@ from heimdall.infrastructure.agent.cross_encoders import (
     LocalCrossEncoder,
     load_cross_encoder,
 )
-from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from heimdall.infrastructure.agent.embedders import build_embedder
 from heimdall.infrastructure.agent.retrievers import RerankRetriever
 from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.stores import open_pgvectorstore
+from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from heimdall.infrastructure.constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
 from heimdall.infrastructure.settings import Settings
 from tests.support import SilentLogger
@@ -57,9 +57,7 @@ class RagEvalsRunner:
 
         async with build_tcp_session() as session:
             http = AiohttpClient(session, logger)
-            embedder = build_embedder(
-                settings, asyncio.Semaphore(1), logger, http
-            )
+            embedder = build_embedder(settings, asyncio.Semaphore(1), logger, http)
             encoder = LocalCrossEncoder(
                 model=load_cross_encoder(),
                 logger=logger,

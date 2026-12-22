@@ -45,9 +45,7 @@ async def test_build_embedder_llamacpp_gets_url_model_prefixes_and_http() -> Non
         embedder_url="http://127.0.0.1:9931",
     )
     http = MagicMock()
-    embedder = build_embedder(
-        settings, asyncio.Semaphore(1), SilentLogger(), http
-    )
+    embedder = build_embedder(settings, asyncio.Semaphore(1), SilentLogger(), http)
     assert isinstance(embedder, LlamaCppEmbeddings)
     assert embedder._base_url == "http://127.0.0.1:9931"
     assert embedder._model == "multilingual-e5-base"

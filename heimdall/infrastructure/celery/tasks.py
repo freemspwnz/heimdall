@@ -6,10 +6,10 @@ from celery import Task
 from heimdall.application.protocols import Logger
 from heimdall.application.use_cases import Ingest
 
-from ..aiohttp import AiohttpClient, build_tcp_session
 from ..agent.embedders import build_embedder
 from ..agent.splitters import MarkdownSplitter
 from ..agent.stores import open_pgvectorstore
+from ..aiohttp import AiohttpClient, build_tcp_session
 from ..logger import get_logger
 from ..settings import Settings
 from .app import app

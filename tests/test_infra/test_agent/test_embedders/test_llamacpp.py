@@ -21,9 +21,7 @@ def _response(status: int, body: dict[str, object] | str) -> MagicMock:
 
 def _embed_body(*rows: tuple[int, list[float]]) -> dict[str, object]:
     return {
-        "data": [
-            {"index": index, "embedding": embedding} for index, embedding in rows
-        ]
+        "data": [{"index": index, "embedding": embedding} for index, embedding in rows]
     }
 
 
