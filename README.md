@@ -11,7 +11,7 @@ Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Teleg
 ## Stack
 
 - Python 3.12+, asyncio, FastAPI, LangGraph, uv
-- GigaChat-3-Ultra via `langchain-gigachat`; local `sentence-transformers` embeddings (`intfloat/multilingual-e5-base` by default) and local cross-encoder rerank (`BAAI/bge-reranker-v2-m3` by default)
+- GigaChat-3-Ultra via `langchain-gigachat`; local `sentence-transformers` embeddings (`intfloat/multilingual-e5-base` by default) or llama.cpp `/v1/embeddings`, plus local cross-encoder rerank (`BAAI/bge-reranker-v2-m3` by default)
 - pgvector in a dedicated `heimdall` database
 - Celery + Redis for async knowledge ingest
 - aiohttp clients for Loki and VictoriaMetrics
@@ -25,7 +25,9 @@ cp .env.example .env
 # fill GIGACHAT_CREDENTIALS, POSTGRES_DSN, REDIS_URL (and URLs if needed)
 ```
 
-Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses `EMBEDDER_MODEL`; the first run downloads the embedding model from Hugging Face (~1 GB). Set `EMBEDDER_TYPE=gigachat` and `EMBEDDER_MODEL=Embeddings` only if your GigaChat plan includes embeddings.
+Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses `EMBEDDER_MODEL`; the first run downloads the embedding model from Hugging Face (~1 GB). Set `EMBEDDER_TYPE=gigachat` and `EMBEDDER_MODEL=Embeddings` only if your GigaChat plan includes embeddings. Set `EMBEDDER_TYPE=llamacpp` and `EMBEDDER_URL` to embed against an external llama.cpp `/v1/embeddings` server.
+
+`EMBEDDER_PREFIXES=e5` (default) prepends `query: ` / `passage: ` for E5-like models. Set `EMBEDDER_PREFIXES=none` for models that expect raw text. Changing prefixes requires re-ingest.
 
 Fallback vector search fetches 20 candidates, reranks them with `CROSS_ENCODER_TYPE=local` (`CROSS_ENCODER_MODEL`, default `BAAI/bge-reranker-v2-m3`), and keeps 5. The first local rerank run also downloads that model. Set `CROSS_ENCODER_TYPE=llamacpp` and `CROSS_ENCODER_URL` to score against an external llama.cpp `/v1/rerank` server.
 
@@ -101,7 +103,7 @@ The compose file joins an **external** network (`HEIMDALL_NETWORK`, default `mon
 
 **Docker socket:** Compose mounts `/var/run/docker.sock`. Treat this like root-level control over the Docker daemon; use only on trusted hosts.
 
-**Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
+**Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` or `EMBEDDER_TYPE=llamacpp`, and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
 
 **Build proxy:** Compose passes `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the `uv sync` build stages. Set them in the shell or project `.env` when the build host cannot reach PyPI directly.
 
