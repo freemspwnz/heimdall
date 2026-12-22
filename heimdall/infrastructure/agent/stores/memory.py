@@ -3,15 +3,15 @@ from typing import Any, Self
 
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
-from langchain_core.vectorstores import InMemoryVectorStore
+from langchain_core.vectorstores import InMemoryVectorStore as LCInMemoryVectorStore
 
 from heimdall.application.protocols import Logger
 
 
-class LCInMemoryVectorStore(InMemoryVectorStore):
+class InMemoryVectorStore(LCInMemoryVectorStore):
     def __init__(self, embedding: Embeddings, logger: Logger) -> None:
         super().__init__(embedding)
-        self._logger = logger
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     @classmethod
     def from_texts(

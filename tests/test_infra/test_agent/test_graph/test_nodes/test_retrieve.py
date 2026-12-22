@@ -7,7 +7,7 @@ from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.graph.nodes.retrieve import retrieve
 from heimdall.infrastructure.agent.graph.state import GraphState
-from heimdall.infrastructure.agent.stores import LCInMemoryVectorStore
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from tests.support import RecordingLogger, SilentLogger
@@ -15,7 +15,7 @@ from tests.support import RecordingLogger, SilentLogger
 QUESTION = "что с alpha?"
 
 
-class RecordingStore(LCInMemoryVectorStore):
+class RecordingStore(InMemoryVectorStore):
     def __init__(self, embedder: Embeddings | None = None) -> None:
         super().__init__(embedder or FakeEmbedder(), SilentLogger())
         self.searches = 0
@@ -47,7 +47,7 @@ class BoomEmbedder(Embeddings):
         raise RuntimeError("boom")
 
 
-class CancelSearch(LCInMemoryVectorStore):
+class CancelSearch(InMemoryVectorStore):
     def __init__(self) -> None:
         super().__init__(FakeEmbedder(), SilentLogger())
 

@@ -1,3 +1,3 @@
-from .reranker import CrossEncoderReranker
+from .reranker import RerankCompressor
 
-__all__ = ["CrossEncoderReranker"]
+__all__ = ["RerankCompressor"]

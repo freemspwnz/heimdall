@@ -15,15 +15,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from heimdall.application.protocols import Logger
 
-from ....constants import RETRIEVE_TOP_K
 from .indexes import build_index
-from .store import LCPGVectorStore
+from .store import PGVectorStore
 
 
 @asynccontextmanager
 async def open_pgvectorstore(
     url: str, embedding: Embeddings, logger: Logger
-) -> AsyncIterator[LCPGVectorStore]:
+) -> AsyncIterator[PGVectorStore]:
 
     engine = PGEngine.from_engine(create_async_engine(url))
 
@@ -57,7 +56,6 @@ async def open_pgvectorstore(
             embedding_service=embedding,
             table_name="heimdall",
             metadata_columns=["source"],
-            k=RETRIEVE_TOP_K,
             index_query_options=query_ops,
             hybrid_search_config=hs_config,
         )
@@ -67,7 +65,7 @@ async def open_pgvectorstore(
         if not await store.is_valid_index(idx.name):
             await _if_not_exists(store.aapply_vector_index, index=idx)
 
-        yield LCPGVectorStore(store=store, config=hs_config, logger=logger)
+        yield PGVectorStore(store=store, config=hs_config, logger=logger)
 
     finally:
         await engine.close()

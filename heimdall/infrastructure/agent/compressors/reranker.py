@@ -9,7 +9,7 @@ from pydantic import ConfigDict, Field
 from heimdall.application.protocols import Logger
 
 
-class CrossEncoderReranker(BaseDocumentCompressor):
+class RerankCompressor(BaseDocumentCompressor):
     encoder: BaseCrossEncoder
     logger: Logger
     top_n: int = Field(default=5, ge=1)

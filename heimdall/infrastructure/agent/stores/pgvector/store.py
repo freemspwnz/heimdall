@@ -11,11 +11,10 @@ from sqlalchemy import text
 
 from heimdall.application.protocols import Logger
 
-from ....constants import RETRIEVE_TOP_K
 from .patch import fix_query_collection
 
 
-class LCPGVectorStore(VectorStore):
+class PGVectorStore(VectorStore):
     def __init__(
         self, store: AsyncPGVectorStore, config: HybridSearchConfig, logger: Logger
     ) -> None:
@@ -26,7 +25,7 @@ class LCPGVectorStore(VectorStore):
             types.MethodType(fix_query_collection, self._store),
         )
         self._config = config
-        self._logger = logger
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._store, name)
@@ -42,7 +41,7 @@ class LCPGVectorStore(VectorStore):
             raise
 
     async def asimilarity_search(
-        self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
+        self, query: str, k: int = 4, **kwargs: Any
     ) -> list[Document]:
         self._logger.debug("vector search k={}", k)
         kwargs["hybrid_search_config"] = replace(
@@ -55,7 +54,7 @@ class LCPGVectorStore(VectorStore):
             raise
 
     def similarity_search(
-        self, query: str, k: int = RETRIEVE_TOP_K, **kwargs: Any
+        self, query: str, k: int = 4, **kwargs: Any
     ) -> list[Document]:
         return self._store.similarity_search(query, k=k, **kwargs)
 

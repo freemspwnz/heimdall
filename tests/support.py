@@ -5,7 +5,7 @@ from typing import Self
 
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
-from heimdall.infrastructure.agent.stores import LCInMemoryVectorStore
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from heimdall.infrastructure.agent.tools.results import (
     ContainerInfo,
     DockerInspectResult,
@@ -239,8 +239,8 @@ def propose_turn(target: str | None, *, report: str = "Нужен рестарт
     )
 
 
-def memory_store(embedder: Embeddings | None = None) -> LCInMemoryVectorStore:
-    return LCInMemoryVectorStore(embedder or FakeEmbedder(), SilentLogger())
+def memory_store(embedder: Embeddings | None = None) -> InMemoryVectorStore:
+    return InMemoryVectorStore(embedder or FakeEmbedder(), SilentLogger())
 
 
 class SilentLogger:
