@@ -25,10 +25,24 @@ class _FakeModel:
         return [[float(len(text)), 0.5] for text in texts]
 
 
+def _embedder(
+    model: _FakeModel,
+    *,
+    query_prefix: str = "query: ",
+    passage_prefix: str = "passage: ",
+) -> LocalEmbedder:
+    return LocalEmbedder(
+        query_prefix=query_prefix,
+        passage_prefix=passage_prefix,
+        model=model,
+        logger=SilentLogger(),
+    )
+
+
 @pytest.mark.asyncio
 async def test_local_embedder_prefixes_passages_by_default() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model, logger=SilentLogger())
+    embedder = _embedder(model)
     vectors = await embedder.aembed_documents(["postgres down", "traefik 502"])
     assert vectors == [
         [float(len("passage: postgres down")), 0.5],
@@ -44,7 +58,7 @@ async def test_local_embedder_prefixes_passages_by_default() -> None:
 @pytest.mark.asyncio
 async def test_local_embedder_prefixes_queries() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model, logger=SilentLogger())
+    embedder = _embedder(model)
     question = "Chto s postgres?"
     vectors = await embedder.aembed_query(question)
     assert model.calls[0]["texts"] == [f"query: {question}"]
@@ -52,9 +66,19 @@ async def test_local_embedder_prefixes_queries() -> None:
 
 
 @pytest.mark.asyncio
+async def test_local_embedder_none_prefixes_keep_raw_text() -> None:
+    model = _FakeModel()
+    embedder = _embedder(model, query_prefix="", passage_prefix="")
+    await embedder.aembed_documents(["postgres down"])
+    await embedder.aembed_query("Chto s postgres?")
+    assert model.calls[0]["texts"] == ["postgres down"]
+    assert model.calls[1]["texts"] == ["Chto s postgres?"]
+
+
+@pytest.mark.asyncio
 async def test_local_embedder_empty_input_returns_empty() -> None:
     model = _FakeModel()
-    embedder = LocalEmbedder(model=model, logger=SilentLogger())
+    embedder = _embedder(model)
     assert await embedder.aembed_documents([]) == []
     assert model.calls == []
 

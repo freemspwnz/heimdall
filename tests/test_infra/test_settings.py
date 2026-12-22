@@ -12,6 +12,8 @@ def test_settings_read_env(monkeypatch) -> None:
     monkeypatch.delenv("VICTORIAMETRICS_URL", raising=False)
     monkeypatch.delenv("EMBEDDER_TYPE", raising=False)
     monkeypatch.delenv("EMBEDDER_MODEL", raising=False)
+    monkeypatch.delenv("EMBEDDER_PREFIXES", raising=False)
+    monkeypatch.delenv("EMBEDDER_URL", raising=False)
     monkeypatch.delenv("CROSS_ENCODER_TYPE", raising=False)
     monkeypatch.delenv("CROSS_ENCODER_MODEL", raising=False)
     monkeypatch.delenv("CROSS_ENCODER_URL", raising=False)
@@ -24,9 +26,11 @@ def test_settings_read_env(monkeypatch) -> None:
     assert s.gigachat_base_url == "https://api.giga.chat/v1"
     assert s.embedder_type == "local"
     assert s.embedder_model == "intfloat/multilingual-e5-base"
+    assert s.embedder_prefixes == "e5"
+    assert s.embedder_url == "http://127.0.0.1:9931"
     assert s.cross_encoder_type == "local"
     assert s.cross_encoder_model == "BAAI/bge-reranker-v2-m3"
-    assert s.cross_encoder_url == "http://127.0.0.1:9931"
+    assert s.cross_encoder_url == "http://127.0.0.1:9932"
 
 
 def test_settings_gigachat_ultra_defaults(monkeypatch) -> None:
@@ -84,6 +88,16 @@ def test_settings_gigachat_embedder_accepts_embeddings_model(
     s = Settings(_env_file=None)
     assert s.embedder_type == "gigachat"
     assert s.embedder_model == "Embeddings"
+
+
+def test_settings_embedder_prefixes_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+    monkeypatch.setenv("EMBEDDER_PREFIXES", "none")
+    s = Settings(_env_file=None)
+    assert s.embedder_prefixes == "none"
 
 
 def test_settings_heimdall_listen_and_url_defaults(
