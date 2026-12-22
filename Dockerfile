@@ -23,7 +23,7 @@ RUN apt-get update \
 # (otherwise site-packages stays stale while /app/heimdall looks new).
 # Drop the source tree after sync so `import heimdall` always hits site-packages
 # (cwd /app would otherwise shadow with a second copy).
-# --- deps (slim): project + default groups, no embeddings ---
+# --- deps (slim): project + default groups, no transformers ---
 FROM base AS deps-slim
 COPY pyproject.toml uv.lock README.md ./
 COPY heimdall ./heimdall
@@ -34,8 +34,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --reinstall-package heimdall \
     && rm -rf /app/heimdall
 
-# --- deps (embeddings): add embeddings group (CPU torch via uv index) ---
-FROM base AS deps-embeddings
+# --- deps (full): add transformers group (CPU torch via uv index) ---
+FROM base AS deps-full
 COPY pyproject.toml uv.lock README.md ./
 COPY heimdall ./heimdall
 ARG HTTP_PROXY
@@ -43,7 +43,7 @@ ARG HTTPS_PROXY
 ARG NO_PROXY
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --reinstall-package heimdall \
-        --group embeddings \
+        --group transformers \
     && rm -rf /app/heimdall
 
 FROM deps-slim AS slim
@@ -51,7 +51,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 RUN mkdir -p /data/hf
 ENTRYPOINT ["python3", "-m", "heimdall", "serve"]
 
-FROM deps-embeddings AS embeddings
+FROM deps-full AS full
 ENV PATH="/app/.venv/bin:$PATH"
 RUN mkdir -p /data/hf
 ENTRYPOINT ["python3", "-m", "heimdall", "serve"]

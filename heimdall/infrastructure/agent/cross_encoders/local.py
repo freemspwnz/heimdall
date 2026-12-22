@@ -18,7 +18,7 @@ def load_cross_encoder(model_name: str = DEFAULT_MODEL_NAME) -> CrossEncoder:
         from sentence_transformers import CrossEncoder
     except ImportError as exc:
         raise CrossEncoderUnavailable(
-            "sentence-transformers is not installed; run: uv sync --group embeddings"
+            "sentence-transformers is not installed; run: uv sync --group transformers"
         ) from exc
     return cast("CrossEncoder", CrossEncoder(model_name))
 

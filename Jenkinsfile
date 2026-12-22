@@ -77,7 +77,7 @@ pipeline {
           steps {
             sh '''
               docker build --target slim -t heimdall:slim .
-              docker build --target embeddings -t heimdall:embeddings .
+              docker build --target full -t heimdall:full .
             '''
           }
         }

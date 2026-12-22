@@ -20,7 +20,7 @@ def load_sentence_transformer(model_name: str) -> SentenceTransformer:
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
         raise EmbeddingsUnavailable(
-            "sentence-transformers is not installed; run: uv sync --group embeddings"
+            "sentence-transformers is not installed; run: uv sync --group transformers"
         ) from exc
     return SentenceTransformer(model_name)
 

@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       target:
-        description: Dockerfile target (slim or embeddings)
+        description: Dockerfile target (slim or full)
         required: true
         type: string
       push:
@@ -91,6 +91,6 @@ jobs:
           docker run --rm "$FIRST_IMAGE" --help
           docker run --rm --entrypoint python "$FIRST_IMAGE" -c "import heimdall"
 
-          if [ "$TARGET" = "embeddings" ]; then
+          if [ "$TARGET" = "full" ]; then
             docker run --rm --entrypoint python "$FIRST_IMAGE" -c "import sentence_transformers"
           fi

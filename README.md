@@ -20,7 +20,7 @@ Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Teleg
 ## Setup (host)
 
 ```bash
-uv sync --group dev --group embeddings
+uv sync --group dev --group transformers
 cp .env.example .env
 # fill GIGACHAT_CREDENTIALS, POSTGRES_DSN, REDIS_URL (and URLs if needed)
 ```
@@ -105,7 +105,7 @@ The compose file joins an **external** network (`HEIMDALL_NETWORK`, default `mon
 
 **Docker socket:** Compose mounts `/var/run/docker.sock`. Treat this like root-level control over the Docker daemon; use only on trusted hosts.
 
-**Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` or `EMBEDDER_TYPE=llamacpp`, and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
+**Image target:** `HEIMDALL_IMAGE_TARGET=full` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` or `EMBEDDER_TYPE=llamacpp`, and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
 
 **Build proxy:** Compose passes `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the `uv sync` build stages. Set them in the shell or project `.env` when the build host cannot reach PyPI directly.
 
@@ -121,13 +121,13 @@ ingest
 **Pull from GHCR** (images publish on `v*` tags):
 
 ```bash
-docker pull ghcr.io/freemspwnz/heimdall:v0.6.1-embeddings
-docker pull ghcr.io/freemspwnz/heimdall:v0.6.1-slim
-docker pull ghcr.io/freemspwnz/heimdall:embeddings
+docker pull ghcr.io/freemspwnz/heimdall:v0.7.0-slim
+docker pull ghcr.io/freemspwnz/heimdall:full
+docker pull ghcr.io/freemspwnz/heimdall:slim
 docker pull ghcr.io/freemspwnz/heimdall:latest   # slim only
 ```
 
-Tag format: `vX.Y.Z-slim` / `vX.Y.Z-embeddings`, plus floating `:slim`, `:embeddings`, and `:latest` (slim).
+Tag format: `vX.Y.Z-slim` / `vX.Y.Z-full`, plus floating `:slim`, `:full`, and `:latest` (slim).
 
 ### Example questions
 

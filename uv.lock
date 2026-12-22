@@ -901,7 +901,7 @@ dev = [
     { name = "pyyaml" },
     { name = "ruff" },
 ]
-embeddings = [
+transformers = [
     { name = "sentence-transformers" },
     { name = "torch", version = "2.14.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.14.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
@@ -938,7 +938,7 @@ dev = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", specifier = ">=0.8" },
 ]
-embeddings = [
+transformers = [
     { name = "sentence-transformers", specifier = ">=3.0" },
     { name = "torch", index = "https://download.pytorch.org/whl/cpu" },
 ]

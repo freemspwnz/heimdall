@@ -1,6 +1,6 @@
 UV ?= uv run
 IMAGE_NAME := heimdall
-IMAGE_TARGET ?= embeddings
+IMAGE_TARGET ?= full
 IMAGE := $(IMAGE_NAME):$(IMAGE_TARGET)
 
 PATHS := heimdall/ tests/ evals/
@@ -17,8 +17,8 @@ RAG_EVALS := evals/rag/test_evals.py
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-sync: ## Install deps (dev + embeddings, for local run)
-	uv sync --group dev --group embeddings
+sync: ## Install deps (dev + transformers, for local run)
+	uv sync --group dev --group transformers
 
 lint: ## Run ruff lint
 	$(UV) ruff check $(PATHS)
@@ -47,7 +47,7 @@ clean: ## Remove caches and test artifacts
 	rm -rf .pytest_cache .coverage coverage.xml junit.xml .mypy_cache .ruff_cache
 	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
-build: ## Build Docker image (default target: embeddings)
+build: ## Build Docker image (default target: full)
 	docker compose build
 
 build-slim: ## Build slim Docker image (no local embedder)

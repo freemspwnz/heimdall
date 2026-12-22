@@ -47,7 +47,7 @@ dev = [
     "pyyaml>=6.0.3",
     "ruff>=0.8",
 ]
-embeddings = [
+transformers = [
     "sentence-transformers>=3.0",
     "torch",
 ]

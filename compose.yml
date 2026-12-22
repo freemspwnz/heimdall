@@ -2,12 +2,12 @@ services:
   heimdall:
     build:
       context: .
-      target: ${HEIMDALL_IMAGE_TARGET:-embeddings}
+      target: ${HEIMDALL_IMAGE_TARGET:-full}
       args:
         HTTP_PROXY: ${HTTP_PROXY:-}
         HTTPS_PROXY: ${HTTPS_PROXY:-}
         NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1}
-    image: heimdall:${HEIMDALL_IMAGE_TARGET:-embeddings}
+    image: heimdall:${HEIMDALL_IMAGE_TARGET:-full}
     container_name: heimdall
 #   depends_on: [redis]
     env_file: [.env]
@@ -42,7 +42,7 @@ services:
       start_period: 3m
 
   heimdall-worker:
-    image: heimdall:${HEIMDALL_IMAGE_TARGET:-embeddings}
+    image: heimdall:${HEIMDALL_IMAGE_TARGET:-full}
     container_name: heimdall-worker
 #   depends_on: [redis]
     env_file: [.env]
