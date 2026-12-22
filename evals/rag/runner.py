@@ -14,6 +14,7 @@ from heimdall.infrastructure.agent.cross_encoders import (
     LocalCrossEncoder,
     load_cross_encoder,
 )
+from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from heimdall.infrastructure.agent.embedders import build_embedder
 from heimdall.infrastructure.agent.retrievers import RerankRetriever
 from heimdall.infrastructure.agent.splitters import MarkdownSplitter
@@ -54,80 +55,91 @@ class RagEvalsRunner:
         details: list[RagCaseDetail] = []
         outcomes: list[CaseOutcome] = []
 
-        embedder = build_embedder(settings, asyncio.Semaphore(1), logger)
-        encoder = LocalCrossEncoder(
-            model=load_cross_encoder(),
-            logger=logger,
-        )
-        encoder.score([("warmup", "warmup")])
-        compressor = RerankCompressor(
-            encoder=encoder,
-            logger=logger,
-            top_n=RETRIEVE_FETCH_K,
-        )
-        async with open_pgvectorstore(settings.postgres_dsn, embedder, logger) as store:
-            ingest = Ingest(
-                knowledge_dir,
-                store,
-                MarkdownSplitter(logger),
-                logger,
+        async with build_tcp_session() as session:
+            http = AiohttpClient(session, logger)
+            embedder = build_embedder(
+                settings, asyncio.Semaphore(1), logger, http
             )
-            count = await ingest()
-            print(f"Ingested {count} chunks from {knowledge_dir}")
-
-            retriever = RerankRetriever(
-                store=store,
-                compressor=compressor,
+            encoder = LocalCrossEncoder(
+                model=load_cross_encoder(),
                 logger=logger,
-                fetch_k=RETRIEVE_FETCH_K,
-                top_k=self._k,
             )
+            encoder.score([("warmup", "warmup")])
+            compressor = RerankCompressor(
+                encoder=encoder,
+                logger=logger,
+                top_n=RETRIEVE_FETCH_K,
+            )
+            async with open_pgvectorstore(
+                settings.postgres_dsn, embedder, logger
+            ) as store:
+                ingest = Ingest(
+                    knowledge_dir,
+                    store,
+                    MarkdownSplitter(logger),
+                    logger,
+                )
+                count = await ingest()
+                print(f"Ingested {count} chunks from {knowledge_dir}")
 
-            for case in cases:
-                case_id = str(case.get("id", "unknown"))
-                tags = list(case.get("tags") or [])
-                question = str(case.get("question", ""))
-                expect = case.get("expect") or {}
-                latency_ms: float | None = None
-                try:
-                    started = time.perf_counter()
-                    docs = await retriever.ainvoke(question)
-                    latency_ms = (time.perf_counter() - started) * 1000.0
-                    sources = [
-                        str(doc.metadata.get("source", ""))
-                        for doc in docs
-                        if doc.metadata.get("source")
-                    ]
-                    expected = list(expect.get("sources_any") or [])
-                    hit = first_hit_rank(sources, [str(x) for x in expected])
-                    failures = score_hit(sources, expect, k=self._k)
-                except Exception as exc:
-                    sources = []
-                    hit = None
-                    failures = [f"error:{type(exc).__name__}: {exc}"]
+                retriever = RerankRetriever(
+                    store=store,
+                    compressor=compressor,
+                    logger=logger,
+                    fetch_k=RETRIEVE_FETCH_K,
+                    top_k=self._k,
+                )
 
-                detail = RagCaseDetail(
-                    case_id=case_id,
-                    tags=tags,
-                    failures=failures,
-                    question=question,
-                    sources=sources,
-                    first_hit=hit,
-                    latency_ms=latency_ms,
-                )
-                details.append(detail)
-                outcomes.append(
-                    CaseOutcome(case_id=case_id, tags=tags, failures=failures)
-                )
-                latency_s = (
-                    f" latency_ms={latency_ms:.1f}" if latency_ms is not None else ""
-                )
-                if failures:
-                    print(f"FAIL {case_id}: {failures} sources={sources}{latency_s}")
-                else:
-                    print(
-                        f"PASS {case_id} first_hit={hit} sources={sources}{latency_s}"
+                for case in cases:
+                    case_id = str(case.get("id", "unknown"))
+                    tags = list(case.get("tags") or [])
+                    question = str(case.get("question", ""))
+                    expect = case.get("expect") or {}
+                    latency_ms: float | None = None
+                    try:
+                        started = time.perf_counter()
+                        docs = await retriever.ainvoke(question)
+                        latency_ms = (time.perf_counter() - started) * 1000.0
+                        sources = [
+                            str(doc.metadata.get("source", ""))
+                            for doc in docs
+                            if doc.metadata.get("source")
+                        ]
+                        expected = list(expect.get("sources_any") or [])
+                        hit = first_hit_rank(sources, [str(x) for x in expected])
+                        failures = score_hit(sources, expect, k=self._k)
+                    except Exception as exc:
+                        sources = []
+                        hit = None
+                        failures = [f"error:{type(exc).__name__}: {exc}"]
+
+                    detail = RagCaseDetail(
+                        case_id=case_id,
+                        tags=tags,
+                        failures=failures,
+                        question=question,
+                        sources=sources,
+                        first_hit=hit,
+                        latency_ms=latency_ms,
                     )
+                    details.append(detail)
+                    outcomes.append(
+                        CaseOutcome(case_id=case_id, tags=tags, failures=failures)
+                    )
+                    latency_s = (
+                        f" latency_ms={latency_ms:.1f}"
+                        if latency_ms is not None
+                        else ""
+                    )
+                    if failures:
+                        print(
+                            f"FAIL {case_id}: {failures} sources={sources}{latency_s}"
+                        )
+                    else:
+                        print(
+                            f"PASS {case_id} first_hit={hit} sources={sources}"
+                            f"{latency_s}"
+                        )
 
         summary = summarize(outcomes)
         self.write_results(summary, details)

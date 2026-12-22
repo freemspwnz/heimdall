@@ -7,4 +7,5 @@ from celery.signals import worker_process_init
 def _warm(**kwargs: Any) -> None:
     from .tasks import ingest_knowledge
 
-    ingest_knowledge.embedder  # noqa: B018
+    ingest_knowledge.settings
+    ingest_knowledge.logger

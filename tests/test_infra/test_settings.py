@@ -90,6 +90,18 @@ def test_settings_gigachat_embedder_accepts_embeddings_model(
     assert s.embedder_model == "Embeddings"
 
 
+def test_settings_embedder_type_llamacpp(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+    monkeypatch.setenv("EMBEDDER_TYPE", "llamacpp")
+    monkeypatch.setenv("EMBEDDER_MODEL", "multilingual-e5-base")
+    s = Settings(_env_file=None)
+    assert s.embedder_type == "llamacpp"
+    assert s.embedder_model == "multilingual-e5-base"
+
+
 def test_settings_embedder_prefixes_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
     monkeypatch.setenv(

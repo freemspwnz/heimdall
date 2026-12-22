@@ -13,16 +13,32 @@ async def _fake_store(*_args: object, **_kwargs: object) -> AsyncIterator[MagicM
     yield MagicMock()
 
 
+@asynccontextmanager
+async def _fake_session(*_args: object, **_kwargs: object) -> AsyncIterator[MagicMock]:
+    yield MagicMock()
+
+
 @pytest.mark.asyncio
 async def test_ingest_task_logs_start_and_done(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     logger = RecordingLogger()
     ingest_knowledge._logger = logger
-    ingest_knowledge._embedder = MagicMock()
     ingest_knowledge._settings = MagicMock(
         knowledge_dir="/tmp/knowledge",
         postgres_dsn="postgresql://x",
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.build_tcp_session",
+        _fake_session,
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.AiohttpClient",
+        lambda *_args, **_kwargs: MagicMock(),
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.build_embedder",
+        lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(
         "heimdall.infrastructure.celery.tasks.open_pgvectorstore",
@@ -54,10 +70,21 @@ async def test_ingest_task_logs_start_and_done(
 async def test_ingest_task_logs_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     logger = RecordingLogger()
     ingest_knowledge._logger = logger
-    ingest_knowledge._embedder = MagicMock()
     ingest_knowledge._settings = MagicMock(
         knowledge_dir="/tmp/knowledge",
         postgres_dsn="postgresql://x",
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.build_tcp_session",
+        _fake_session,
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.AiohttpClient",
+        lambda *_args, **_kwargs: MagicMock(),
+    )
+    monkeypatch.setattr(
+        "heimdall.infrastructure.celery.tasks.build_embedder",
+        lambda *_args, **_kwargs: MagicMock(),
     )
     monkeypatch.setattr(
         "heimdall.infrastructure.celery.tasks.open_pgvectorstore",

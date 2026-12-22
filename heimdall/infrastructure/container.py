@@ -48,12 +48,12 @@ class Container:
                 build_unix_session(settings.docker_socket_path)
             )
             semaphore = asyncio.Semaphore(1)
-            embedder = build_embedder(settings, semaphore, logger)
+            http = AiohttpClient(tcp_session, logger)
+            unix = AiohttpClient(unix_session, logger)
+            embedder = build_embedder(settings, semaphore, logger, http)
             store = await stack.enter_async_context(
                 open_pgvectorstore(settings.postgres_dsn, embedder, logger)
             )
-            http = AiohttpClient(tcp_session, logger)
-            unix = AiohttpClient(unix_session, logger)
             graph = await stack.enter_async_context(
                 build_graph(settings, store, embedder, semaphore, http, unix, logger)
             )
