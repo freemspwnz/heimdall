@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from langchain_core.cross_encoders import BaseCrossEncoder
 
+from heimdall.application.exceptions import CrossEncoderUnavailable
 from heimdall.application.protocols import Logger
 
 if TYPE_CHECKING:
@@ -16,7 +17,7 @@ def load_cross_encoder(model_name: str = DEFAULT_MODEL_NAME) -> CrossEncoder:
     try:
         from sentence_transformers import CrossEncoder
     except ImportError as exc:
-        raise RuntimeError(
+        raise CrossEncoderUnavailable(
             "sentence-transformers is not installed; run: uv sync --group embeddings"
         ) from exc
     return cast("CrossEncoder", CrossEncoder(model_name))
@@ -31,7 +32,10 @@ class LocalCrossEncoder(BaseCrossEncoder):
         if not text_pairs:
             return []
         self._logger.debug("score pairs={}", len(text_pairs))
-        raw = self._model.predict(text_pairs, show_progress_bar=False)
+        try:
+            raw = self._model.predict(text_pairs, show_progress_bar=False)
+        except Exception as exc:
+            raise CrossEncoderUnavailable(str(exc)) from exc
         return self._as_scores(raw)
 
     @staticmethod

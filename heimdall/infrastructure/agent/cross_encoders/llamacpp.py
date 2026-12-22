@@ -3,7 +3,7 @@ import json
 
 from langchain_core.cross_encoders import BaseCrossEncoder
 
-from heimdall.application.exceptions import HttpError
+from heimdall.application.exceptions import CrossEncoderUnavailable, HttpError
 from heimdall.application.protocols import HttpClient, Logger
 
 from ...aiohttp import build_timeout
@@ -24,8 +24,13 @@ class LlamaCppCrossEncoder(BaseCrossEncoder):
     def score(self, text_pairs: list[tuple[str, str]]) -> list[float]:
         if not text_pairs:
             return []
-        future = asyncio.run_coroutine_threadsafe(self._ascore(text_pairs), self._loop)
-        return future.result()
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                self._ascore(text_pairs), self._loop
+            )
+            return future.result()
+        except HttpError as exc:
+            raise CrossEncoderUnavailable(str(exc)) from exc
 
     async def _ascore(self, text_pairs: list[tuple[str, str]]) -> list[float]:
         self._logger.debug("score pairs={}", len(text_pairs))

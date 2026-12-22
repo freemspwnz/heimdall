@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+from heimdall.application.exceptions import CrossEncoderUnavailable
 from heimdall.infrastructure.agent.cross_encoders import (
     LocalCrossEncoder,
     load_cross_encoder,
@@ -25,6 +26,8 @@ class _FakeModel:
                 "show_progress_bar": show_progress_bar,
             }
         )
+        if isinstance(self.result, Exception):
+            raise self.result
         return self.result
 
 
@@ -83,5 +86,12 @@ def test_load_cross_encoder_missing_package_raises(
         return real_import(name, globals, locals, fromlist, level)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with pytest.raises(RuntimeError, match="sentence-transformers"):
+    with pytest.raises(CrossEncoderUnavailable, match="sentence-transformers"):
         load_cross_encoder("BAAI/bge-reranker-v2-m3")
+
+
+def test_local_cross_encoder_wraps_predict_errors() -> None:
+    model = _FakeModel(RuntimeError("boom"))
+    encoder = LocalCrossEncoder(model=model, logger=SilentLogger())
+    with pytest.raises(CrossEncoderUnavailable, match="boom"):
+        encoder.score([("query", "doc")])

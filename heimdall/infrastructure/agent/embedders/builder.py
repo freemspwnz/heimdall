@@ -14,9 +14,9 @@ def build_embedder(
 ) -> Embeddings:
     return (
         build_giga_embedder(settings, semaphore, logger)
-        if settings.embedder == "gigachat"
+        if settings.embedder_type == "gigachat"
         else LocalEmbedder(
-            model=load_sentence_transformer(settings.local_embedder_model),
+            model=load_sentence_transformer(settings.embedder_model),
             logger=logger,
         )
     )

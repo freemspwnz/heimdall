@@ -1,9 +1,9 @@
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 from dotenv import load_dotenv
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,19 +19,36 @@ class Settings(BaseSettings):
     gigachat_chat_model: str = "GigaChat-3-Ultra"
     gigachat_scope: str = "GIGACHAT_API_PERS"
     gigachat_verify_ssl: bool = True
-    gigachat_embedder_model: str = "Embeddings"
+
     loki_url: str = "http://127.0.0.1:3100"
     victoriametrics_url: str = "http://127.0.0.1:8428"
     docker_host: str = "unix:///var/run/docker.sock"
-    postgres_dsn: str
+
+    postgres_dsn: str = "postgresql+asyncpg://heimdall:heimdall@localhost:5432/heimdall"
+    redis_url: str = "redis://redis:6379/0"
+
     checkpoint_path: str = "heimdall-checkpoints.sqlite"
     knowledge_dir: Path = Path("docs/knowledge")
-    embedder: Literal["local", "gigachat"] = "local"
-    local_embedder_model: str = "intfloat/multilingual-e5-base"
-    redis_url: str = "redis://redis:6379/0"
+
+    embedder_type: Literal["local", "gigachat"] = "local"
+    embedder_model: str = "intfloat/multilingual-e5-base"
+
+    cross_encoder_type: Literal["local", "llamacpp"] = "local"
+    cross_encoder_model: str = "BAAI/bge-reranker-v2-m3"
+    cross_encoder_url: str = "http://127.0.0.1:9931"
+
     heimdall_listen: str = "0.0.0.0:8080"
     heimdall_url: str = "http://127.0.0.1:8080"
+
     log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def validate_embedder_model(self) -> Self:
+        if self.embedder_type == "gigachat" and not self.embedder_model.startswith(
+            "Embeddings"
+        ):
+            raise ValueError("Embeddings model must start with 'Embeddings'")
+        return self
 
     @staticmethod
     def resolve_heimdall_url() -> str:

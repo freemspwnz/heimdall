@@ -10,6 +10,11 @@ def test_settings_read_env(monkeypatch) -> None:
     )
     monkeypatch.setenv("LOKI_URL", "http://127.0.0.1:3100")
     monkeypatch.delenv("VICTORIAMETRICS_URL", raising=False)
+    monkeypatch.delenv("EMBEDDER_TYPE", raising=False)
+    monkeypatch.delenv("EMBEDDER_MODEL", raising=False)
+    monkeypatch.delenv("CROSS_ENCODER_TYPE", raising=False)
+    monkeypatch.delenv("CROSS_ENCODER_MODEL", raising=False)
+    monkeypatch.delenv("CROSS_ENCODER_URL", raising=False)
     s = Settings(_env_file=None)
     assert s.gigachat_credentials == "secret-key"
     assert s.loki_url == "http://127.0.0.1:3100"
@@ -17,8 +22,11 @@ def test_settings_read_env(monkeypatch) -> None:
     assert s.docker_host == "unix:///var/run/docker.sock"
     assert s.docker_socket_path == "/var/run/docker.sock"
     assert s.gigachat_base_url == "https://api.giga.chat/v1"
-    assert s.embedder == "local"
-    assert s.local_embedder_model == "intfloat/multilingual-e5-base"
+    assert s.embedder_type == "local"
+    assert s.embedder_model == "intfloat/multilingual-e5-base"
+    assert s.cross_encoder_type == "local"
+    assert s.cross_encoder_model == "BAAI/bge-reranker-v2-m3"
+    assert s.cross_encoder_url == "http://127.0.0.1:9931"
 
 
 def test_settings_gigachat_ultra_defaults(monkeypatch) -> None:
@@ -39,14 +47,43 @@ def test_settings_optional_paths_and_gigachat_defaults(monkeypatch) -> None:
         "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
     )
     monkeypatch.delenv("GIGACHAT_SCOPE", raising=False)
-    monkeypatch.delenv("GIGACHAT_EMBEDDER_MODEL", raising=False)
+    monkeypatch.delenv("EMBEDDER_TYPE", raising=False)
+    monkeypatch.delenv("EMBEDDER_MODEL", raising=False)
     monkeypatch.delenv("CHECKPOINT_PATH", raising=False)
     monkeypatch.delenv("KNOWLEDGE_DIR", raising=False)
     s = Settings(_env_file=None)
     assert s.gigachat_scope == "GIGACHAT_API_PERS"
-    assert s.gigachat_embedder_model == "Embeddings"
+    assert s.embedder_type == "local"
+    assert s.embedder_model == "intfloat/multilingual-e5-base"
     assert s.checkpoint_path == "heimdall-checkpoints.sqlite"
     assert s.knowledge_dir.as_posix() == "docs/knowledge"
+
+
+def test_settings_gigachat_embedder_requires_embeddings_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+    monkeypatch.setenv("EMBEDDER_TYPE", "gigachat")
+    monkeypatch.delenv("EMBEDDER_MODEL", raising=False)
+    with pytest.raises(ValidationError, match="Embeddings"):
+        Settings(_env_file=None)
+
+
+def test_settings_gigachat_embedder_accepts_embeddings_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "secret-key")
+    monkeypatch.setenv(
+        "POSTGRES_DSN", "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall"
+    )
+    monkeypatch.setenv("EMBEDDER_TYPE", "gigachat")
+    monkeypatch.setenv("EMBEDDER_MODEL", "Embeddings")
+    s = Settings(_env_file=None)
+    assert s.embedder_type == "gigachat"
+    assert s.embedder_model == "Embeddings"
 
 
 def test_settings_heimdall_listen_and_url_defaults(

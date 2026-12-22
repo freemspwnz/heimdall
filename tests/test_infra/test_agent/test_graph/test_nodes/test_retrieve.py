@@ -3,7 +3,10 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from heimdall.application.exceptions import EmbeddingsUnavailable
+from heimdall.application.exceptions import (
+    CrossEncoderUnavailable,
+    EmbeddingsUnavailable,
+)
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.graph.nodes.retrieve import retrieve
 from heimdall.infrastructure.agent.graph.state import GraphState
@@ -45,6 +48,12 @@ class BoomEmbedder(Embeddings):
     def embed_query(self, text: str) -> list[float]:
         del text
         raise RuntimeError("boom")
+
+
+class DownCrossEncoderRetriever:
+    async def ainvoke(self, query: str, config: object | None = None) -> list[Document]:
+        del query, config
+        raise CrossEncoderUnavailable("down")
 
 
 class CancelSearch(InMemoryVectorStore):
@@ -199,6 +208,16 @@ async def test_embeddings_down_on_search_returns_empty(
     _patch(monkeypatch, tmp_path)
     store = RecordingStore(DownEmbedder())
     update = await retrieve(store.as_retriever(), SilentLogger())(_state([]))
+    assert update["documents"] == []
+
+
+@pytest.mark.asyncio
+async def test_cross_encoder_down_on_search_returns_empty(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _patch(monkeypatch, tmp_path)
+    update = await retrieve(DownCrossEncoderRetriever(), SilentLogger())(_state([]))
     assert update["documents"] == []
 
 

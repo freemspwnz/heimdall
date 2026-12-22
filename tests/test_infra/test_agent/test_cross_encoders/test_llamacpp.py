@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from heimdall.application.exceptions import HttpError
+from heimdall.application.exceptions import CrossEncoderUnavailable
 from heimdall.infrastructure.agent.cross_encoders import LlamaCppCrossEncoder
 from tests.support import SilentLogger
 
@@ -115,7 +115,7 @@ async def test_llamacpp_cross_encoder_groups_pairs_by_query() -> None:
 async def test_llamacpp_cross_encoder_http_error_status_raises() -> None:
     http = _http(_response(503, "unavailable"))
     encoder = _encoder(http)
-    with pytest.raises(HttpError, match="503"):
+    with pytest.raises(CrossEncoderUnavailable, match="503"):
         await _score(encoder, [("query", "doc")])
 
 
@@ -123,7 +123,7 @@ async def test_llamacpp_cross_encoder_http_error_status_raises() -> None:
 async def test_llamacpp_cross_encoder_invalid_json_raises() -> None:
     http = _http(_response(200, "not-json"))
     encoder = _encoder(http)
-    with pytest.raises(HttpError, match="invalid json"):
+    with pytest.raises(CrossEncoderUnavailable, match="invalid json"):
         await _score(encoder, [("query", "doc")])
 
 
@@ -137,7 +137,7 @@ async def test_llamacpp_cross_encoder_rejects_bool_index() -> None:
     }
     http = _http(_response(200, body))
     encoder = _encoder(http)
-    with pytest.raises(HttpError, match="invalid index"):
+    with pytest.raises(CrossEncoderUnavailable, match="invalid index"):
         await _score(encoder, [("query", "doc a"), ("query", "doc b")])
 
 
@@ -146,5 +146,5 @@ async def test_llamacpp_cross_encoder_rejects_bool_score() -> None:
     body: dict[str, Any] = {"results": [{"index": 0, "relevance_score": True}]}
     http = _http(_response(200, body))
     encoder = _encoder(http)
-    with pytest.raises(HttpError, match="invalid score"):
+    with pytest.raises(CrossEncoderUnavailable, match="invalid score"):
         await _score(encoder, [("query", "doc")])

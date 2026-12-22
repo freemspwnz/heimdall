@@ -11,7 +11,7 @@ Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Teleg
 ## Stack
 
 - Python 3.12+, asyncio, FastAPI, LangGraph, uv
-- GigaChat-3-Ultra via `langchain-gigachat`; local `sentence-transformers` embeddings (`intfloat/multilingual-e5-base` by default)
+- GigaChat-3-Ultra via `langchain-gigachat`; local `sentence-transformers` embeddings (`intfloat/multilingual-e5-base` by default) and local cross-encoder rerank (`BAAI/bge-reranker-v2-m3` by default)
 - pgvector in a dedicated `heimdall` database
 - Celery + Redis for async knowledge ingest
 - aiohttp clients for Loki and VictoriaMetrics
@@ -25,7 +25,9 @@ cp .env.example .env
 # fill GIGACHAT_CREDENTIALS, POSTGRES_DSN, REDIS_URL (and URLs if needed)
 ```
 
-Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER=local` (default) uses `LOCAL_EMBEDDER_MODEL`; the first run downloads the model from Hugging Face (~1 GB). Set `EMBEDDER=gigachat` only if your GigaChat plan includes embeddings.
+Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses `EMBEDDER_MODEL`; the first run downloads the embedding model from Hugging Face (~1 GB). Set `EMBEDDER_TYPE=gigachat` and `EMBEDDER_MODEL=Embeddings` only if your GigaChat plan includes embeddings.
+
+Fallback vector search fetches 20 candidates, reranks them with `CROSS_ENCODER_TYPE=local` (`CROSS_ENCODER_MODEL`, default `BAAI/bge-reranker-v2-m3`), and keeps 5. The first local rerank run also downloads that model. Set `CROSS_ENCODER_TYPE=llamacpp` and `CROSS_ENCODER_URL` to score against an external llama.cpp `/v1/rerank` server.
 
 Create a dedicated database and enable pgvector (as a Postgres superuser):
 
@@ -64,7 +66,7 @@ Set `KNOWLEDGE_DIR` (Compose default: `./docs/knowledge` → `/app/docs/knowledg
 - `inventory.md` — service passport for ingest / context
 - `runbooks/*.md` — one file per topic; `classify` picks names from this catalog
 
-Selected runbooks are read whole from disk into the graph. Embeddings search runs only if no file loaded.
+Selected runbooks are read whole from disk into the graph. Embeddings search and cross-encoder rerank run only if no file loaded.
 
 Optional closed fences in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. Closed fences are stripped from the text the model sees; unclosed fences are left in place and recorded as errors.
 
@@ -99,7 +101,7 @@ The compose file joins an **external** network (`HEIMDALL_NETWORK`, default `mon
 
 **Docker socket:** Compose mounts `/var/run/docker.sock`. Treat this like root-level control over the Docker daemon; use only on trusted hosts.
 
-**Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers`. Set `slim` if you use `EMBEDDER=gigachat`.
+**Image target:** `HEIMDALL_IMAGE_TARGET=embeddings` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
 
 **Build proxy:** Compose passes `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the `uv sync` build stages. Set them in the shell or project `.env` when the build host cannot reach PyPI directly.
 
