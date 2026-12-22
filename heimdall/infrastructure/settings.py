@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     checkpoint_path: str = "heimdall-checkpoints.sqlite"
     knowledge_dir: Path = Path("docs/knowledge")
 
-    embedder_type: Literal["local", "gigachat", "llamacpp"] = "local"
+    embedder_type: Literal["local", "gigachat"] = "local"
     embedder_model: str = "intfloat/multilingual-e5-base"
     embedder_prefixes: Literal["e5", "none"] = "e5"
     embedder_url: str = "http://127.0.0.1:9931"
