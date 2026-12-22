@@ -7,6 +7,8 @@ from langchain_core.embeddings import Embeddings
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.application.protocols import Logger
 
+from .prefixes import _apply_prefix
+
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
@@ -22,14 +24,18 @@ def load_sentence_transformer(model_name: str) -> SentenceTransformer:
 
 
 class LocalEmbedder(Embeddings):
-    """Local E5-style embedder via sentence-transformers."""
-
-    _QUERY_PREFIX = "query: "
-    _PASSAGE_PREFIX = "passage: "
-
-    def __init__(self, *, model: SentenceTransformer, logger: Logger) -> None:
+    def __init__(
+        self,
+        *,
+        query_prefix: str,
+        passage_prefix: str,
+        model: SentenceTransformer,
+        logger: Logger,
+    ) -> None:
+        self._query_prefix = query_prefix
+        self._passage_prefix = passage_prefix
         self._model = model
-        self._logger = logger
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return self._encode(texts, query=False)
@@ -42,8 +48,8 @@ class LocalEmbedder(Embeddings):
             return []
         kind = "query" if query else "documents"
         self._logger.debug("embed {} count={}", kind, len(texts))
-        prefix = self._QUERY_PREFIX if query else self._PASSAGE_PREFIX
-        prefixed = [prefix + text for text in texts]
+        prefix = self._query_prefix if query else self._passage_prefix
+        prefixed = _apply_prefix(texts, prefix)
         try:
             raw = self._model.encode(prefixed, normalize_embeddings=True)
         except Exception as exc:
