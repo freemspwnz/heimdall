@@ -60,22 +60,24 @@ class LlamaCppEmbeddings(Embeddings):
         return vectors[0]
 
     def _run(self, coro: Coroutine[object, object, _T]) -> _T:
-        try:
-            future = asyncio.run_coroutine_threadsafe(coro, self._loop)
-            return future.result()
-        except HttpError as exc:
-            raise EmbeddingsUnavailable(str(exc)) from exc
+        future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+        return future.result()
 
     async def _embed(self, texts: list[str]) -> list[list[float]]:
         url = f"{self._base_url}/v1/embeddings"
-        async with self._http.post(
-            url,
-            json={"model": self._model, "input": texts},
-            timeout=build_timeout(total=self._EMBED_TIMEOUT_SECONDS),
-        ) as resp:
-            text = await resp.text()
-            if resp.status != 200:
-                raise HttpError(f"POST {url} failed: {resp.status} {text}")
+        try:
+            async with self._http.post(
+                url,
+                json={"model": self._model, "input": texts},
+                timeout=build_timeout(total=self._EMBED_TIMEOUT_SECONDS),
+            ) as resp:
+                text = await resp.text()
+                if resp.status != 200:
+                    raise HttpError(f"POST {url} failed: {resp.status} {text}")
+        except TimeoutError as exc:
+            raise HttpError(
+                f"POST {url} timed out after {self._EMBED_TIMEOUT_SECONDS:.0f}s"
+            ) from exc
         try:
             payload = json.loads(text)
         except json.JSONDecodeError as exc:

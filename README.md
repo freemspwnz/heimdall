@@ -29,6 +29,8 @@ Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses
 
 `EMBEDDER_PREFIXES=e5` (default) prepends `query: ` / `passage: ` for E5-like models. Set `EMBEDDER_PREFIXES=none` for models that expect raw text. Changing prefixes requires re-ingest.
 
+The pgvector store is created as `vector(768)`, so only 768-dimensional embedding models are supported (for example `intfloat/multilingual-e5-base` in GGUF via llama.cpp).
+
 Fallback vector search fetches 20 candidates, reranks them with `CROSS_ENCODER_TYPE=local` (`CROSS_ENCODER_MODEL`, default `BAAI/bge-reranker-v2-m3`), and keeps 5. The first local rerank run also downloads that model. Set `CROSS_ENCODER_TYPE=llamacpp` and `CROSS_ENCODER_URL` to score against an external llama.cpp `/v1/rerank` server.
 
 Create a dedicated database and enable pgvector (as a Postgres superuser):
@@ -39,7 +41,7 @@ CREATE DATABASE heimdall;
 CREATE EXTENSION vector;
 ```
 
-If you previously indexed with another embedder, drop the old table before re-ingest — vector dimensions differ:
+If you previously indexed with another embedder or prefix policy, drop the old table before re-ingest so stored vectors match the current settings. The table is always recreated as `vector(768)`; dropping it alone does not enable models with a different dimension.
 
 ```sql
 DROP TABLE IF EXISTS heimdall;

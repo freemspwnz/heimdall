@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import cache
 from typing import TYPE_CHECKING
 
 from langchain_core.embeddings import Embeddings
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
 
+@cache
 def load_sentence_transformer(model_name: str) -> SentenceTransformer:
     try:
         from sentence_transformers import SentenceTransformer

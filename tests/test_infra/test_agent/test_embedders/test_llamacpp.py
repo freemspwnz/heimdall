@@ -156,3 +156,31 @@ async def test_llamacpp_embeddings_rejects_bool_embedding_value() -> None:
     embedder = _embedder(http)
     with pytest.raises(EmbeddingsUnavailable, match="invalid embedding"):
         await _embed_documents(embedder, ["doc"])
+
+
+@pytest.mark.asyncio
+async def test_llamacpp_embeddings_timeout_on_aembed_query_raises() -> None:
+    resp = _response(200, _embed_body((0, [0.1, 0.2])))
+    resp.text = AsyncMock(side_effect=TimeoutError())
+    http = _http(resp)
+    embedder = _embedder(http)
+    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 30s"):
+        await embedder.aembed_query("q")
+
+
+@pytest.mark.asyncio
+async def test_llamacpp_embeddings_timeout_on_embed_documents_raises() -> None:
+    resp = _response(200, _embed_body((0, [0.1, 0.2])))
+    resp.text = AsyncMock(side_effect=TimeoutError())
+    http = _http(resp)
+    embedder = _embedder(http)
+    with pytest.raises(EmbeddingsUnavailable, match=r"timed out after 30s"):
+        await _embed_documents(embedder, ["doc"])
+
+
+@pytest.mark.asyncio
+async def test_llamacpp_embeddings_http_error_status_on_aembed_query_raises() -> None:
+    http = _http(_response(503, "unavailable"))
+    embedder = _embedder(http)
+    with pytest.raises(EmbeddingsUnavailable, match="503"):
+        await embedder.aembed_query("q")
