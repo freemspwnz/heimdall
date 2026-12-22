@@ -1,7 +1,10 @@
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 
-from heimdall.application.exceptions import EmbeddingsUnavailable
+from heimdall.application.exceptions import (
+    CrossEncoderUnavailable,
+    EmbeddingsUnavailable,
+)
 from heimdall.application.protocols import Logger
 
 from ..state import GraphState, StateUpdate
@@ -27,7 +30,7 @@ class retrieve:
     async def _search(self, state: GraphState) -> StateUpdate:
         try:
             documents = await self._retriever.ainvoke(state["question"])
-        except EmbeddingsUnavailable:
+        except (EmbeddingsUnavailable, CrossEncoderUnavailable):
             documents = []
         return self._log_sources(self._logger, {"documents": documents})
 

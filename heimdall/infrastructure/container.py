@@ -18,7 +18,7 @@ from heimdall.application.use_cases import Decide, Ingest, Investigate
 from .agent import build_graph
 from .agent.embedders import build_embedder
 from .agent.splitters import MarkdownSplitter
-from .agent.stores import LCPGVectorStore, open_pgvectorstore
+from .agent.stores import PGVectorStore, open_pgvectorstore
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
 from .celery.scheduler import CeleryScheduler
 from .settings import Settings
@@ -29,7 +29,7 @@ class Container:
         self,
         settings: Settings,
         embedder: Embeddings,
-        store: LCPGVectorStore,
+        store: PGVectorStore,
         graph: Graph,
         logger: Logger,
     ) -> None:

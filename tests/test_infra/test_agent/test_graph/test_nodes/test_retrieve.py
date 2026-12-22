@@ -3,11 +3,14 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from heimdall.application.exceptions import EmbeddingsUnavailable
+from heimdall.application.exceptions import (
+    CrossEncoderUnavailable,
+    EmbeddingsUnavailable,
+)
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.graph.nodes.retrieve import retrieve
 from heimdall.infrastructure.agent.graph.state import GraphState
-from heimdall.infrastructure.agent.stores import LCInMemoryVectorStore
+from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from tests.support import RecordingLogger, SilentLogger
@@ -15,7 +18,7 @@ from tests.support import RecordingLogger, SilentLogger
 QUESTION = "что с alpha?"
 
 
-class RecordingStore(LCInMemoryVectorStore):
+class RecordingStore(InMemoryVectorStore):
     def __init__(self, embedder: Embeddings | None = None) -> None:
         super().__init__(embedder or FakeEmbedder(), SilentLogger())
         self.searches = 0
@@ -47,7 +50,13 @@ class BoomEmbedder(Embeddings):
         raise RuntimeError("boom")
 
 
-class CancelSearch(LCInMemoryVectorStore):
+class DownCrossEncoderRetriever:
+    async def ainvoke(self, query: str, config: object | None = None) -> list[Document]:
+        del query, config
+        raise CrossEncoderUnavailable("down")
+
+
+class CancelSearch(InMemoryVectorStore):
     def __init__(self) -> None:
         super().__init__(FakeEmbedder(), SilentLogger())
 
@@ -199,6 +208,16 @@ async def test_embeddings_down_on_search_returns_empty(
     _patch(monkeypatch, tmp_path)
     store = RecordingStore(DownEmbedder())
     update = await retrieve(store.as_retriever(), SilentLogger())(_state([]))
+    assert update["documents"] == []
+
+
+@pytest.mark.asyncio
+async def test_cross_encoder_down_on_search_returns_empty(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _patch(monkeypatch, tmp_path)
+    update = await retrieve(DownCrossEncoderRetriever(), SilentLogger())(_state([]))
     assert update["documents"] == []
 
 

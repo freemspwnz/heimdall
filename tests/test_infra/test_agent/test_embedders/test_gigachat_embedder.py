@@ -55,12 +55,13 @@ async def test_gigachat_embedder_wraps_errors() -> None:
 def test_build_giga_embedder_wires_settings() -> None:
     settings = _settings(
         gigachat_verify_ssl=False,
-        gigachat_embedder_model="Embeddings-2",
+        embedder_type="gigachat",
+        embedder_model="Embeddings-2",
     )
     embedder = build_giga_embedder(settings, asyncio.Semaphore(1), SilentLogger())
     assert isinstance(embedder, GigaChatEmbedder)
     assert isinstance(embedder._embeddings, GigaChatEmbeddings)
     assert embedder._embeddings.credentials == settings.gigachat_credentials
     assert embedder._embeddings.base_url == settings.gigachat_base_url
-    assert embedder._embeddings.model == settings.gigachat_embedder_model
+    assert embedder._embeddings.model == settings.embedder_model
     assert embedder._embeddings.verify_ssl_certs is False

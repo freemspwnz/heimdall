@@ -10,9 +10,12 @@ from langgraph.prebuilt import ToolNode
 
 from heimdall.application.protocols import HttpClient, Logger
 
-from ...constants import RETRIEVE_TOP_K
+from ...constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
 from ...settings import Settings
+from ..compressors import RerankCompressor
+from ..cross_encoders import build_cross_encoder
 from ..llms import build_gigachat
+from ..retrievers import RerankRetriever
 from ..tools import Docker, Loki, ReadToolkit, VictoriaMetrics
 from .edges import (
     after_confirm,
@@ -57,13 +60,26 @@ async def build_graph(
         loki = Loki(settings.loki_url, http, logger)
         vm = VictoriaMetrics(settings.victoriametrics_url, http, logger)
         toolkit = ReadToolkit(docker, loki, vm)
+        encoder = build_cross_encoder(settings, http, logger)
+        compressor = RerankCompressor(
+            encoder=encoder,
+            logger=logger,
+            top_n=RETRIEVE_FETCH_K,
+        )
+        retriever = RerankRetriever(
+            store=store,
+            compressor=compressor,
+            logger=logger,
+            fetch_k=RETRIEVE_FETCH_K,
+            top_k=RETRIEVE_TOP_K,
+        )
 
         graph = StateGraph(GraphState)
         graph.add_node("classify", await classify.create(chat, embedder, logger))
         graph.add_node(
             "retrieve",
             retrieve(
-                store.as_retriever(search_kwargs={"k": RETRIEVE_TOP_K}),
+                retriever,
                 logger,
             ),
         )

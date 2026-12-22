@@ -2,6 +2,10 @@ class EmbeddingsUnavailable(Exception):
     pass
 
 
+class CrossEncoderUnavailable(Exception):
+    pass
+
+
 class IngestError(Exception):
     pass
 

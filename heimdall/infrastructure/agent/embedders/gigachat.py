@@ -66,7 +66,7 @@ def build_giga_embedder(
         base_url=settings.gigachat_base_url,
         credentials=settings.gigachat_credentials,
         scope=settings.gigachat_scope,
-        model=settings.gigachat_embedder_model,
+        model=settings.embedder_model,
         verify_ssl_certs=settings.gigachat_verify_ssl,
     )
     return GigaChatEmbedder(embeddings, semaphore, logger)

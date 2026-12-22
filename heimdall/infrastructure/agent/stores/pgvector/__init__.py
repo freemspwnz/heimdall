@@ -1,7 +1,7 @@
 from .builder import open_pgvectorstore
-from .store import LCPGVectorStore
+from .store import PGVectorStore
 
 __all__ = [
-    "LCPGVectorStore",
+    "PGVectorStore",
     "open_pgvectorstore",
 ]
