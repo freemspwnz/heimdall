@@ -5,24 +5,24 @@ from heimdall.application.exceptions import (
     CrossEncoderUnavailable,
     EmbeddingsUnavailable,
 )
-from heimdall.application.protocols import Logger
+from heimdall.application.protocols import Logger, VectorStore
 
 from ..state import GraphState, StateUpdate
+from ..utils import _runbook_source
 
 
 class retrieve:
     def __init__(
-        self,
-        retriever: BaseRetriever,
-        logger: Logger,
+        self, retriever: BaseRetriever, store: VectorStore, logger: Logger
     ) -> None:
         self._retriever = retriever
-        self._logger = logger
+        self._store = store
+        self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
         question = state["question"]
         self._logger.debug("question {}", question.replace("\n", " "))
-        loaded = self._read_runbooks(state.get("runbooks"))
+        loaded = await self._load_runbooks(state.get("runbooks"))
         if loaded:
             return self._log_sources(self._logger, {"documents": loaded})
         return await self._search(state)
@@ -34,36 +34,18 @@ class retrieve:
             documents = []
         return self._log_sources(self._logger, {"documents": documents})
 
-    @staticmethod
-    def _read_runbooks(raw: object) -> list[Document]:
-        from ...paths import RUNBOOKS_DIR
-
+    async def _load_runbooks(self, raw: object) -> list[Document]:
         if not isinstance(raw, list):
             return []
-        loaded: list[Document] = []
-        seen: set[str] = set()
-        for item in raw:
-            if (
-                not isinstance(item, str)
-                or not retrieve._bare_name(item)
-                or item in seen
-            ):
-                continue
-            seen.add(item)
-            try:
-                text = (RUNBOOKS_DIR / item).read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                continue
-            loaded.append(
-                Document(
-                    page_content=text,
-                    metadata={
-                        "source": f"runbooks/{item}",
-                        "from_disk": True,
-                    },
-                )
-            )
-        return loaded
+        sources = [
+            _runbook_source(name)
+            for name in dict.fromkeys(item for item in raw if isinstance(item, str))
+            if self._bare_name(name)
+        ]
+        # aget_by_meta({}) would return the whole store.
+        if not sources:
+            return []
+        return await self._store.aget_by_meta({"source": sources})
 
     @staticmethod
     def _log_sources(logger: Logger, update: StateUpdate) -> StateUpdate:

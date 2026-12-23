@@ -84,7 +84,7 @@ async def build_graph(
         graph.add_node(
             "classify", await classify.create(chat, embeddings, store, logger)
         )
-        graph.add_node("retrieve", retrieve(retriever, logger))
+        graph.add_node("retrieve", retrieve(retriever, store, logger))
         graph.add_node("preflight", preflight(toolkit, logger))
         graph.add_node("investigate", investigate(chat, toolkit.get_tools(), logger))
         graph.add_node("tools", ToolNode(toolkit.get_tools()))

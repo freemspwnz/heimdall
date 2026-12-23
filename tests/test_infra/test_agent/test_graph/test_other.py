@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -518,16 +517,7 @@ async def test_graph_investigates_when_embeddings_are_unavailable() -> None:
 
 
 @pytest.mark.asyncio
-async def test_graph_loads_named_runbook_without_embeddings(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    body = "Рестарт postgres рвёт активные соединения."
-    (tmp_path / "postgres.md").write_text(body, encoding="utf-8")
-    monkeypatch.setattr(
-        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
-        tmp_path,
-    )
+async def test_graph_loads_named_runbook_from_store() -> None:
     chat = FakeChatModel(
         responses=[
             classify_turn("diagnose", "postgres.md"),
@@ -544,39 +534,38 @@ async def test_graph_loads_named_runbook_without_embeddings(
         docker=FakeDocker(),
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
-        runbooks={"postgres.md": body},
+        runbooks={
+            "postgres.md": "# Postgres\n\n## Когда\n\nбаза\n\n## Рестарт\n\nнельзя\n",
+            "tunnel.md": "# Туннель\n\n## Когда\n\nvpn\n",
+        },
     )
 
     final = await graph.ainvoke(
         {"question": POSTGRES_QUESTION},
-        config("runbook-without-embeddings"),
+        config("runbook-from-store"),
     )
 
-    assert final["documents"] == [
-        Document(
-            page_content=body,
-            metadata={"source": "runbooks/postgres.md", "from_disk": True},
+    assert [(d.page_content, d.metadata) for d in final["documents"]] == [
+        (
+            "# Postgres  \n## Когда  \nбаза",
+            {"source": "runbooks/postgres.md", "h2": "Когда"},
+        ),
+        (
+            "## Рестарт  \nнельзя",
+            {"source": "runbooks/postgres.md", "h2": "Рестарт"},
         ),
     ]
     assert final["report"]
 
 
 @pytest.mark.asyncio
-async def test_preflight_runs_disk_checks_before_investigate(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
+async def test_preflight_runs_checks_before_investigate() -> None:
     body = (
         "Проверить состояние контейнера.\n"
         "## Checks\n"
         "docker_inspect container=postgres\n"
         "## Note\n"
         "Сопоставить результат с симптомами."
-    )
-    (tmp_path / "demo.md").write_text(body, encoding="utf-8")
-    monkeypatch.setattr(
-        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
-        tmp_path,
     )
     docker = FakeDocker()
     chat = FakeChatModel(
@@ -609,6 +598,7 @@ async def test_preflight_runs_disk_checks_before_investigate(
     investigate_messages = chat.calls[1]["messages"]
     assert isinstance(investigate_messages, list)
     content = investigate_messages[1].content
+    assert "Сопоставить результат с симптомами." in content
     assert "## Checks" not in content
     assert any(
         isinstance(m, ToolMessage) and m.name == "docker_inspect"
@@ -621,16 +611,7 @@ async def test_preflight_runs_disk_checks_before_investigate(
 
 
 @pytest.mark.asyncio
-async def test_second_investigate_round_does_not_repeat_preflight(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    body = "## Checks\ndocker_inspect container=postgres\n"
-    (tmp_path / "demo.md").write_text(body, encoding="utf-8")
-    monkeypatch.setattr(
-        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
-        tmp_path,
-    )
+async def test_second_investigate_round_does_not_repeat_preflight() -> None:
     docker = FakeDocker()
     chat = FakeChatModel(
         responses=[
@@ -647,7 +628,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
         docker=docker,
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
-        runbooks={"demo.md": body},
+        runbooks={"demo.md": "## Checks\ndocker_inspect container=postgres\n"},
     )
 
     final = await graph.ainvoke(

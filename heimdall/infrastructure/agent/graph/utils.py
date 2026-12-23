@@ -61,6 +61,10 @@ def _append(text: str, note: str) -> str:
     return f"{text}\n{note}".strip()
 
 
+def _runbook_source(name: str) -> str:
+    return f"{_RUNBOOKS_PREFIX}{name}"
+
+
 def _runbook_name(source: object) -> str | None:
     """runbooks/postgres.md -> postgres.md; anything else is not a runbook."""
     if not isinstance(source, str) or not source.startswith(_RUNBOOKS_PREFIX):

@@ -1,3 +1,4 @@
+import pytest
 from heimdall.infrastructure.agent.graph.nodes.preflight import preflight
 from heimdall.infrastructure.agent.tools.toolkit import (
     DOCKER_INSPECT,
@@ -8,8 +9,14 @@ from heimdall.infrastructure.agent.tools.toolkit import (
 )
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
-from tests.support import PROJECT_ROOT, RecordingLogger, SilentLogger
+from tests.support import (
+    PROJECT_ROOT,
+    RecordingLogger,
+    SilentLogger,
+    runbook_store,
+)
 
+SOURCE = "runbooks/x.md"
 RUNBOOKS_DIR = PROJECT_ROOT / "docs" / "knowledge" / "runbooks"
 
 
@@ -29,14 +36,19 @@ class FakeToolkit:
         ]
 
 
-def _state(*, text: str, from_disk: bool = True) -> dict:
-    metadata: dict[str, object] = {"source": "runbooks/x.md"}
-    if from_disk:
-        metadata["from_disk"] = True
+def _chunk(text: str, h2: str | None = None, source: str = SOURCE) -> Document:
+    metadata = {"source": source}
+    if h2 is not None:
+        metadata["h2"] = h2
+    return Document(page_content=text, metadata=metadata)
+
+
+def _state(*documents: Document, runbooks: list[str] | None = None) -> dict:
     return {
         "question": "q",
-        "documents": [Document(page_content=text, metadata=metadata)],
+        "documents": list(documents),
         "messages": [],
+        "runbooks": ["x.md"] if runbooks is None else runbooks,
     }
 
 
@@ -48,72 +60,47 @@ def _planned_calls(result: dict) -> list[dict]:
     return list(message.tool_calls or [])
 
 
-async def test_checks_section_runs_and_strips() -> None:
+async def test_checks_chunk_runs_and_leaves_documents() -> None:
     logger = RecordingLogger()
     node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
-    state = _state(
-        text=(
-            "before\n"
-            "## Checks\n"
-            "docker_ps\n"
-            "docker_inspect container=postgres\n"
-            "## After\n"
-            "after"
-        )
+    when = _chunk("# X\n## Когда\nbefore", "Когда")
+    after = _chunk("## After\nafter", "After")
+    # The header splitter leaves two trailing spaces on some lines.
+    checks = _chunk(
+        "## Checks  \ndocker_ps\n\ndocker_inspect container=postgres  ", "Checks"
     )
 
-    result = await node(state)
+    result = await node(_state(when, checks, after))
 
-    doc = result["documents"][0]
-    assert isinstance(doc, Document)
-    assert "## Checks" not in doc.page_content
-    assert doc.page_content == "before\n## After\nafter"
-    assert doc.metadata.get("from_disk") is True
+    assert result["documents"] == [when, after]
     calls = _planned_calls(result)
     assert [call["id"] for call in calls] == ["preflight-1", "preflight-2"]
+    assert [call["name"] for call in calls] == ["docker_ps", "docker_inspect"]
     assert calls[1]["args"] == {"container": "postgres"}
-    assert any(
-        "preflight planned" in line
-        and "count=2" in line
-        and "docker_ps" in line
-        and "docker_inspect" in line
-        for line in logger.lines
-    )
+    assert logger.lines == ["preflight planned count=2 tools=docker_ps,docker_inspect"]
 
 
-async def test_multiple_checks_sections_run_top_to_bottom() -> None:
+async def test_every_checks_chunk_runs_in_document_order() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    state = _state(
-        text=(
-            "before\n"
-            "## Checks\n"
-            "docker_inspect container=postgres\n"
-            "## Mid\n"
-            "between\n"
-            "## Checks\n"
-            "loki_query container=postgres since=30m\n"
-            "docker_ps\n"
-            "## After\n"
-            "after"
+    nested = _chunk("### Nested\nloki_query container=postgres since=30m", "Checks")
+    nested.metadata["h3"] = "Nested"
+
+    result = await node(
+        _state(
+            _chunk("## Checks\ndocker_inspect container=postgres", "Checks"),
+            nested,
+            _chunk("## Mid\nbetween", "Mid"),
+            _chunk("## Checks\ndocker_ps", "Checks", source="runbooks/y.md"),
+            runbooks=["x.md", "y.md"],
         )
     )
 
-    result = await node(state)
-
-    assert (
-        result["documents"][0].page_content
-        == "before\n## Mid\nbetween\n## After\nafter"
-    )
+    assert [doc.page_content for doc in result["documents"]] == ["## Mid\nbetween"]
     calls = _planned_calls(result)
-    assert [call["name"] for call in calls] == [
-        "docker_inspect",
-        "loki_query",
-        "docker_ps",
-    ]
-    assert [call["id"] for call in calls] == [
-        "preflight-1",
-        "preflight-2",
-        "preflight-3",
+    assert [(call["id"], call["name"]) for call in calls] == [
+        ("preflight-1", "docker_inspect"),
+        ("preflight-2", "loki_query"),
+        ("preflight-3", "docker_ps"),
     ]
 
 
@@ -122,10 +109,11 @@ async def test_quoted_value_and_first_equals() -> None:
 
     result = await node(
         _state(
-            text=(
+            _chunk(
                 "## Checks\n"
                 'loki_query container=postgres filter=|="fatal" since=30m\n'
-                'docker_logs container="traefik x" tail=100\n'
+                'docker_logs container="traefik x" tail=100\n',
+                "Checks",
             )
         )
     )
@@ -139,116 +127,69 @@ async def test_quoted_value_and_first_equals() -> None:
     assert calls[1]["args"] == {"container": "traefik x", "tail": "100"}
 
 
-async def test_empty_checks_section_strips_without_calls() -> None:
+async def test_empty_checks_chunk_is_removed_without_calls() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
-    result = await node(_state(text="before\n## Checks\n\n## After\nafter"))
+    result = await node(_state(_chunk("## Checks", "Checks")))
 
-    assert result["documents"][0].page_content == "before\n## After\nafter"
-    assert "messages" not in result
+    assert result == {"documents": []}
 
 
-async def test_missing_checks_section_is_noop() -> None:
+@pytest.mark.parametrize("h2", [None, "Restart", "checks", "Checks extra"])
+async def test_other_sections_are_left_alone(h2: str | None) -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "before\n## Restart\nkeep going"
+    doc = _chunk("docker_ps", h2)
 
-    result = await node(_state(text=text))
-
-    assert result["documents"][0].page_content == text
-    assert "messages" not in result
+    assert await node(_state(doc)) == {"documents": [doc]}
 
 
-async def test_lowercase_checks_header_is_ignored() -> None:
+@pytest.mark.parametrize("source", ["inventory.md", "runbooks/other.md", ""])
+async def test_foreign_document_disables_checks(source: str) -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "## checks\ndocker_ps"
+    documents = [
+        _chunk("## Checks\ndocker_ps", "Checks"),
+        _chunk("hit", source=source),
+    ]
 
-    result = await node(_state(text=text))
-
-    assert result["documents"][0].page_content == text
-    assert "messages" not in result
+    assert await node(_state(*documents)) == {"documents": documents}
 
 
-async def test_h1_closes_checks_section() -> None:
+async def test_document_without_source_disables_checks() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    documents = [
+        _chunk("## Checks\ndocker_ps", "Checks"),
+        Document(page_content="hit"),
+    ]
 
-    result = await node(
-        _state(
-            text=(
-                "## Checks\n"
-                "docker_ps\n"
-                "# Other\n"
-                "docker_inspect container=postgres\n"
-                "keep this"
-            )
-        )
-    )
-
-    assert (
-        result["documents"][0].page_content
-        == "# Other\ndocker_inspect container=postgres\nkeep this"
-    )
-    calls = _planned_calls(result)
-    assert [call["name"] for call in calls] == ["docker_ps"]
+    assert await node(_state(*documents)) == {"documents": documents}
 
 
-async def test_h3_does_not_close_checks_section() -> None:
+async def test_no_selected_runbooks_disables_checks() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    doc = _chunk("## Checks\ndocker_ps", "Checks")
+
+    assert await node(_state(doc, runbooks=[])) == {"documents": [doc]}
+
+
+async def test_no_documents_is_noop() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
-    result = await node(
-        _state(text="## Checks\n### Nested\ndocker_ps\n## After\nlater")
-    )
-
-    assert result["documents"][0].page_content == "## After\nlater"
-    calls = _planned_calls(result)
-    assert [call["name"] for call in calls] == ["docker_ps"]
+    assert await node(_state()) == {"documents": []}
 
 
-async def test_legacy_fence_is_plain_text() -> None:
-    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "```heimdall-calls\ndocker_ps\n```"
-
-    result = await node(_state(text=text))
-
-    assert result["documents"][0].page_content == text
-    assert "messages" not in result
-
-
-async def test_bad_line_continues() -> None:
+async def test_bad_line_and_unknown_tool_are_skipped() -> None:
     logger = RecordingLogger()
     node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
 
-    result = await node(_state(text="## Checks\nnot-a-call\ndocker_ps"))
-
-    assert any(
-        "bad preflight line" in line and "runbooks/x.md" in line
-        for line in logger.lines
+    result = await node(
+        _state(_chunk("## Checks\nnot-a-call\nnot_a_tool\ndocker_ps", "Checks"))
     )
-    calls = _planned_calls(result)
-    assert [call["name"] for call in calls] == ["docker_ps"]
 
-
-async def test_without_from_disk_ignores_checks() -> None:
-    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "## Checks\ndocker_ps"
-
-    result = await node(_state(text=text, from_disk=False))
-
-    assert "messages" not in result
-    assert result["documents"][0].page_content == text
-
-
-async def test_unknown_tool_is_skipped() -> None:
-    logger = RecordingLogger()
-    node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
-
-    result = await node(_state(text="## Checks\nnot_a_tool\ndocker_ps"))
-
-    assert any(
-        "unknown preflight tool" in line and "runbooks/x.md" in line
-        for line in logger.lines
-    )
-    calls = _planned_calls(result)
-    assert [call["name"] for call in calls] == ["docker_ps"]
+    assert [call["name"] for call in _planned_calls(result)] == ["docker_ps"]
+    assert logger.lines[:2] == [
+        "bad preflight line source=runbooks/x.md: not-a-call",
+        "unknown preflight tool source=runbooks/x.md: not_a_tool",
+    ]
 
 
 async def test_demo_knowledge_checks_use_read_tools() -> None:
@@ -269,9 +210,12 @@ async def test_demo_knowledge_checks_use_read_tools() -> None:
         "tunnel.md",
         "gitea.md",
     ):
+        text = (RUNBOOKS_DIR / filename).read_text(encoding="utf-8")
+        store = await runbook_store({filename: text})
+        documents = await store.aget_by_meta({})
         node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
-        result = await node(_state(text=(RUNBOOKS_DIR / filename).read_text()))
+        result = await node(_state(*documents, runbooks=[filename]))
 
         calls = _planned_calls(result)
         assert calls, filename
@@ -280,3 +224,5 @@ async def test_demo_knowledge_checks_use_read_tools() -> None:
             name = call["name"]
             missing = required_args[name] - set(call["args"])
             assert not missing, (filename, name, call["args"], missing)
+        assert result["documents"]
+        assert all("Checks" != doc.metadata["h2"] for doc in result["documents"])

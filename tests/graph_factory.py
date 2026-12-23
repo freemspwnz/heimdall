@@ -58,7 +58,7 @@ async def build_test_graph(
 
     graph = StateGraph(GraphState)
     graph.add_node("classify", await classify.create(chat, embedder, store, logger))
-    graph.add_node("retrieve", retrieve(retriever, logger))
+    graph.add_node("retrieve", retrieve(retriever, store, logger))
     graph.add_node("preflight", preflight(toolkit, logger))
     graph.add_node("investigate", investigate(chat, tools, logger))
     graph.add_node("tools", ToolNode(tools))
