@@ -7,18 +7,18 @@ from typing import Self
 
 from langchain_core.embeddings import Embeddings
 
-# from langchain_core.vectorstores import VectorStore
 from heimdall.application.protocols import (
     Graph,
     Logger,
     Scheduler,
+    VectorStore,
 )
 from heimdall.application.use_cases import Decide, Ingest, Investigate
 
 from .agent import build_graph
 from .agent.embedders import build_embeddings
 from .agent.splitters import MarkdownSplitter
-from .agent.stores import PGVectorStore, open_pgvectorstore
+from .agent.stores import open_pgvectorstore
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
 from .celery.scheduler import CeleryScheduler
 from .settings import Settings
@@ -29,7 +29,7 @@ class Container:
         self,
         settings: Settings,
         embeddings: Embeddings,
-        store: PGVectorStore,
+        store: VectorStore,
         graph: Graph,
         logger: Logger,
     ) -> None:

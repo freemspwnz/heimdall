@@ -1,4 +1,5 @@
 import types
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any, Self
 
@@ -29,6 +30,24 @@ class PGVectorStore(VectorStore):
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._store, name)
+
+    async def aget_by_meta(self, filters: Mapping[str, list[str]]) -> list[Document]:
+        self._logger.debug("vector get by meta filters={}", dict(filters))
+        if any(not values for values in filters.values()):
+            return []
+        try:
+            rows = await self._store.aget(where=self._where(filters))
+        except Exception:
+            self._logger.exception("vector get by meta failed")
+            raise
+        docs = [
+            Document(id=doc_id, page_content=content, metadata=metadata)
+            for doc_id, content, metadata in zip(
+                rows["ids"], rows["documents"], rows["metadatas"], strict=True
+            )
+        ]
+        self._logger.debug("vector get by meta hits={}", len(docs))
+        return docs
 
     async def aadd_documents(
         self, documents: list[Document], **kwargs: Any
@@ -88,6 +107,16 @@ class PGVectorStore(VectorStore):
         **kwargs: Any,
     ) -> Self:
         raise NotImplementedError("use async with open_pgvectorstore(...)")
+
+    @staticmethod
+    def _where(filters: Mapping[str, list[str]]) -> dict[str, Any] | None:
+        clauses: list[dict[str, Any]] = [
+            {key: values[0] if len(values) == 1 else {"$in": list(values)}}
+            for key, values in filters.items()
+        ]
+        if not clauses:
+            return None
+        return clauses[0] if len(clauses) == 1 else {"$and": clauses}
 
     @staticmethod
     def _fts_keywords(question: str) -> str:

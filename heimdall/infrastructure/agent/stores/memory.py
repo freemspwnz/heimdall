@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Self
 
 from langchain_core.documents import Document
@@ -117,6 +117,22 @@ class InMemoryVectorStore(LCInMemoryVectorStore):
         except Exception:
             self._logger.exception("vector delete failed")
             raise
+
+    async def aget_by_meta(self, filters: Mapping[str, list[str]]) -> list[Document]:
+        self._logger.debug("vector get by meta filters={}", dict(filters))
+        docs = [
+            Document(
+                id=item["id"],
+                page_content=item["text"],
+                metadata=dict(item["metadata"]),
+            )
+            for item in self.store.values()
+            if all(
+                item["metadata"].get(key) in values for key, values in filters.items()
+            )
+        ]
+        self._logger.debug("vector get by meta hits={}", len(docs))
+        return docs
 
     async def areplace_all(self, documents: list[Document]) -> list[str]:
         existing = list(self.store.keys())

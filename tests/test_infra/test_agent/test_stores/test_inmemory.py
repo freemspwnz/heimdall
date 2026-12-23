@@ -1,4 +1,5 @@
 import pytest
+from heimdall.application.protocols import VectorStore
 from heimdall.infrastructure.agent.embedders import FakeEmbedder, RAGFakeEmbedder
 from langchain_core.documents import Document
 from tests.support import memory_store
@@ -113,3 +114,64 @@ async def test_inmemory_areplace_all_empty_after_seed_leaves_store_empty() -> No
     )
     assert await store.areplace_all([]) == []
     assert store.store == {}
+
+
+async def _knowledge_store():
+    store = memory_store()
+    await store.areplace_all(
+        [
+            Document(
+                page_content="when",
+                metadata={"source": "runbooks/a.md", "h2": "Когда"},
+            ),
+            Document(
+                page_content="checks",
+                metadata={"source": "runbooks/a.md", "h2": "Checks"},
+            ),
+            Document(
+                page_content="other checks",
+                metadata={"source": "runbooks/b.md", "h2": "Checks"},
+            ),
+            Document(page_content="hosts", metadata={"source": "inventory.md"}),
+        ]
+    )
+    return store
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        ({}, {"when", "checks", "other checks", "hosts"}),
+        ({"source": ["runbooks/a.md"]}, {"when", "checks"}),
+        (
+            {"source": ["runbooks/a.md", "runbooks/b.md"]},
+            {"when", "checks", "other checks"},
+        ),
+        ({"source": ["runbooks/a.md"], "h2": ["Checks"]}, {"checks"}),
+        ({"source": []}, set()),
+        ({"source": ["runbooks/a.md"], "h2": []}, set()),
+        ({"source": ["runbooks/missing.md"]}, set()),
+        ({"unknown": ["x"]}, set()),
+    ],
+)
+async def test_inmemory_aget_by_meta_filters(
+    filters: dict[str, list[str]], expected: set[str]
+) -> None:
+    store = await _knowledge_store()
+    docs = await store.aget_by_meta(filters)
+    assert {doc.page_content for doc in docs} == expected
+    assert all(doc.id for doc in docs)
+
+
+@pytest.mark.asyncio
+async def test_inmemory_aget_by_meta_returns_copies_of_metadata() -> None:
+    store = await _knowledge_store()
+    first = await store.aget_by_meta({"h2": ["Когда"]})
+    first[0].metadata["h2"] = "changed"
+    again = await store.aget_by_meta({"h2": ["Когда"]})
+    assert [doc.page_content for doc in again] == ["when"]
+
+
+def test_inmemory_store_implements_application_protocol() -> None:
+    assert isinstance(memory_store(), VectorStore)
