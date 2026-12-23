@@ -196,7 +196,10 @@ async def test_bad_line_continues() -> None:
 
     result = await node(_state(text="## Checks\nnot-a-call\ndocker_ps"))
 
-    assert any("bad preflight line" in line for line in logger.lines)
+    assert any(
+        "bad preflight line" in line and "runbooks/x.md" in line
+        for line in logger.lines
+    )
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
 
@@ -217,7 +220,10 @@ async def test_unknown_tool_is_skipped() -> None:
 
     result = await node(_state(text="## Checks\nnot_a_tool\ndocker_ps"))
 
-    assert any("unknown preflight tool" in line for line in logger.lines)
+    assert any(
+        "unknown preflight tool" in line and "runbooks/x.md" in line
+        for line in logger.lines
+    )
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
 

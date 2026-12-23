@@ -6,6 +6,10 @@
 
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
 
+### Fixed
+
+- Preflight warnings for a bad line or unknown tool include the runbook `source`
+
 ## [0.7.0]
 
 ### Added

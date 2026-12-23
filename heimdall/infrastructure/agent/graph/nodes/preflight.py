@@ -29,15 +29,24 @@ class preflight:
             docs_out.append(
                 Document(page_content=stripped, metadata=dict(doc.metadata))
             )
+            source = doc.metadata.get("source")
 
             for line in body_lines:
                 parsed = self._parse_call_line(line)
                 if parsed is None:
-                    self._logger.warning("bad preflight line: {}", line)
+                    self._logger.warning(
+                        "bad preflight line source={}: {}",
+                        source,
+                        line,
+                    )
                     continue
                 name, arguments = parsed
                 if name not in self._allowed_tools:
-                    self._logger.warning("unknown preflight tool: {}", name)
+                    self._logger.warning(
+                        "unknown preflight tool source={}: {}",
+                        source,
+                        name,
+                    )
                     continue
                 planned.append(
                     {
