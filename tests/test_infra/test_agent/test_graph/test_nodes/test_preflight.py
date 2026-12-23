@@ -48,16 +48,16 @@ def _planned_calls(result: dict) -> list[dict]:
     return list(message.tool_calls or [])
 
 
-async def test_closed_fence_runs_and_strips() -> None:
+async def test_checks_section_runs_and_strips() -> None:
     logger = RecordingLogger()
     node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
     state = _state(
         text=(
             "before\n"
-            "```heimdall-calls\n"
+            "## Checks\n"
             "docker_ps\n"
             "docker_inspect container=postgres\n"
-            "```\n"
+            "## After\n"
             "after"
         )
     )
@@ -66,8 +66,8 @@ async def test_closed_fence_runs_and_strips() -> None:
 
     doc = result["documents"][0]
     assert isinstance(doc, Document)
-    assert "heimdall-calls" not in doc.page_content
-    assert doc.page_content == "before\nafter"
+    assert "## Checks" not in doc.page_content
+    assert doc.page_content == "before\n## After\nafter"
     assert doc.metadata.get("from_disk") is True
     calls = _planned_calls(result)
     assert [call["id"] for call in calls] == ["preflight-1", "preflight-2"]
@@ -81,26 +81,29 @@ async def test_closed_fence_runs_and_strips() -> None:
     )
 
 
-async def test_multiple_closed_fences_run_top_to_bottom() -> None:
+async def test_multiple_checks_sections_run_top_to_bottom() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
     state = _state(
         text=(
             "before\n"
-            "```heimdall-calls\n"
+            "## Checks\n"
             "docker_inspect container=postgres\n"
-            "```\n"
+            "## Mid\n"
             "between\n"
-            "```heimdall-calls\n"
+            "## Checks\n"
             "loki_query container=postgres since=30m\n"
             "docker_ps\n"
-            "```\n"
+            "## After\n"
             "after"
         )
     )
 
     result = await node(state)
 
-    assert result["documents"][0].page_content == "before\nbetween\nafter"
+    assert (
+        result["documents"][0].page_content
+        == "before\n## Mid\nbetween\n## After\nafter"
+    )
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == [
         "docker_inspect",
@@ -120,10 +123,9 @@ async def test_quoted_value_and_first_equals() -> None:
     result = await node(
         _state(
             text=(
-                "```heimdall-calls\n"
+                "## Checks\n"
                 'loki_query container=postgres filter=|="fatal" since=30m\n'
                 'docker_logs container="traefik x" tail=100\n'
-                "```"
             )
         )
     )
@@ -137,77 +139,73 @@ async def test_quoted_value_and_first_equals() -> None:
     assert calls[1]["args"] == {"container": "traefik x", "tail": "100"}
 
 
-async def test_empty_closed_fence_strips_without_calls() -> None:
+async def test_empty_checks_section_strips_without_calls() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
-    result = await node(_state(text="before\n```heimdall-calls\n\n```\nafter"))
+    result = await node(_state(text="before\n## Checks\n\n## After\nafter"))
 
-    assert result["documents"][0].page_content == "before\nafter"
+    assert result["documents"][0].page_content == "before\n## After\nafter"
     assert "messages" not in result
 
 
-async def test_unclosed_eof_logs_warning_keeps_text() -> None:
-    logger = RecordingLogger()
-    node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
-    text = "before\n```heimdall-calls\ndocker_ps"
+async def test_missing_checks_section_is_noop() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    text = "before\n## Restart\nkeep going"
 
     result = await node(_state(text=text))
 
     assert result["documents"][0].page_content == text
     assert "messages" not in result
-    assert any("bad heimdall-calls fence" in line for line in logger.lines)
 
 
-async def test_unclosed_then_closed_via_new_opener() -> None:
-    logger = RecordingLogger()
-    node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
+async def test_lowercase_checks_header_is_ignored() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    text = "## checks\ndocker_ps"
+
+    result = await node(_state(text=text))
+
+    assert result["documents"][0].page_content == text
+    assert "messages" not in result
+
+
+async def test_h3_does_not_close_checks_section() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 
     result = await node(
-        _state(
-            text=(
-                "```heimdall-calls\n"
-                "docker_inspect container=ignored\n"
-                "```heimdall-calls\n"
-                "docker_ps\n"
-                "```"
-            )
-        )
+        _state(text="## Checks\n### Nested\ndocker_ps\n## After\nlater")
     )
 
-    assert any("bad heimdall-calls fence" in line for line in logger.lines)
+    assert result["documents"][0].page_content == "## After\nlater"
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
-    assert result["documents"][0].page_content == (
-        "```heimdall-calls\ndocker_inspect container=ignored"
-    )
+
+
+async def test_legacy_fence_is_plain_text() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+    text = "```heimdall-calls\ndocker_ps\n```"
+
+    result = await node(_state(text=text))
+
+    assert result["documents"][0].page_content == text
+    assert "messages" not in result
 
 
 async def test_bad_line_continues() -> None:
     logger = RecordingLogger()
     node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
 
-    result = await node(_state(text="```heimdall-calls\nnot-a-call\ndocker_ps\n```"))
+    result = await node(_state(text="## Checks\nnot-a-call\ndocker_ps"))
 
-    assert any("bad heimdall-calls line" in line for line in logger.lines)
+    assert any("bad preflight line" in line for line in logger.lines)
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
 
 
-async def test_without_from_disk_ignores_fence() -> None:
+async def test_without_from_disk_ignores_checks() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "```heimdall-calls\ndocker_ps\n```"
+    text = "## Checks\ndocker_ps"
 
     result = await node(_state(text=text, from_disk=False))
-
-    assert "messages" not in result
-    assert result["documents"][0].page_content == text
-
-
-async def test_info_string_is_not_opener() -> None:
-    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
-    text = "```heimdall-calls python\ndocker_ps\n```"
-
-    result = await node(_state(text=text))
 
     assert "messages" not in result
     assert result["documents"][0].page_content == text
@@ -217,14 +215,14 @@ async def test_unknown_tool_is_skipped() -> None:
     logger = RecordingLogger()
     node = preflight(FakeToolkit(), logger)  # type: ignore[arg-type]
 
-    result = await node(_state(text="```heimdall-calls\nnot_a_tool\ndocker_ps\n```"))
+    result = await node(_state(text="## Checks\nnot_a_tool\ndocker_ps"))
 
     assert any("unknown preflight tool" in line for line in logger.lines)
     calls = _planned_calls(result)
     assert [call["name"] for call in calls] == ["docker_ps"]
 
 
-async def test_demo_knowledge_fences_use_read_tools() -> None:
+async def test_demo_knowledge_checks_use_read_tools() -> None:
     allowed_names = {LOKI_QUERY, VM_QUERY, DOCKER_PS, DOCKER_INSPECT, DOCKER_LOGS}
     required_args = {
         DOCKER_INSPECT: {"container"},
