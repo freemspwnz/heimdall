@@ -11,4 +11,5 @@ LOG_LOOKBACK = "15m"
 NEVER_RESTART = frozenset({"postgres", "redis", "traefik", "3x-ui", "adguardhome"})
 QUESTION_KINDS = frozenset({"meta", "status", "diagnose", "action"})
 DEFAULT_QUESTION_KIND = "diagnose"
+CHECKS_H2 = "Checks"
 REPORT_QUESTION_KINDS = frozenset({"meta", "status"})

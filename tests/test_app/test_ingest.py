@@ -83,3 +83,43 @@ async def test_ingest_sets_source_and_id(tmp_path: Path) -> None:
     assert hits
     assert all(h.metadata.get("source") == "runbooks/tunnel.md" for h in hits)
     assert all(h.id for h in hits)
+
+
+@pytest.mark.asyncio
+async def test_ingest_keeps_headers_readable_from_store(tmp_path: Path) -> None:
+    runbooks = tmp_path / "runbooks"
+    runbooks.mkdir()
+    (runbooks / "tunnel.md").write_text(
+        "# Tunnel\n\n## Когда\n\n3x-ui down\n\n## Checks\n\ndocker_ps\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "inventory.md").write_text("plain passport\n", encoding="utf-8")
+    store = memory_store()
+
+    assert await _ingest(tmp_path, store)() == 3
+
+    docs = await store.aget_by_meta({})
+    assert [doc.metadata for doc in docs] == [
+        {"source": "inventory.md"},
+        {"source": "runbooks/tunnel.md", "h2": "Когда"},
+        {"source": "runbooks/tunnel.md", "h2": "Checks"},
+    ]
+    assert all(doc.id for doc in docs)
+
+
+@pytest.mark.asyncio
+async def test_edited_file_reaches_store_only_after_ingest(tmp_path: Path) -> None:
+    (tmp_path / "runbooks").mkdir()
+    path = tmp_path / "runbooks" / "tunnel.md"
+    path.write_text("## Когда\n\nold\n", encoding="utf-8")
+    store = memory_store()
+    ingest = _ingest(tmp_path, store)
+    await ingest()
+
+    path.write_text("## Когда\n\nnew\n", encoding="utf-8")
+    before = await store.aget_by_meta({"source": ["runbooks/tunnel.md"]})
+    assert [doc.page_content for doc in before] == ["## Когда  \nold"]
+
+    await ingest()
+    after = await store.aget_by_meta({"source": ["runbooks/tunnel.md"]})
+    assert [doc.page_content for doc in after] == ["## Когда  \nnew"]

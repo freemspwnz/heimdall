@@ -1,7 +1,11 @@
-from typing import Protocol
+from typing import Any, Protocol
 
 from langchain_core.documents import Document
 
 
 class Splitter(Protocol):
-    def split_text(self, text: str) -> list[Document]: ...
+    def create_documents(
+        self,
+        texts: list[str],
+        metadatas: list[dict[Any, Any]] | None = None,
+    ) -> list[Document]: ...

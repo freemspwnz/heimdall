@@ -1,5 +1,4 @@
 from pathlib import Path
-from uuid import uuid4
 
 from langchain_core.documents import Document
 
@@ -50,15 +49,6 @@ class Ingest:
     def _docs_from(self, path: Path) -> list[Document]:
         source = path.relative_to(self._knowledge_dir).as_posix()
         text = path.read_text(encoding="utf-8")
-        split_docs = self._splitter.split_text(text)
-        out: list[Document] = []
-        for doc in split_docs:
-            out.append(
-                Document(
-                    id=str(uuid4()),
-                    page_content=doc.page_content,
-                    metadata={**doc.metadata, "source": source},
-                )
-            )
-        self._logger.info("ingest source={} chunks={}", source, len(out))
-        return out
+        docs = self._splitter.create_documents([text], metadatas=[{"source": source}])
+        self._logger.info("ingest source={} chunks={}", source, len(docs))
+        return docs
