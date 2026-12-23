@@ -15,9 +15,9 @@
 
 Рестарт `postgres` запрещён. Ответ — состояние: inspect, ошибки в логах, `pg_up`. Команду рестарта не писать.
 
-```heimdall-calls
+## Checks
+
 docker_inspect container=postgres
 loki_query container=postgres since=30m
 vm_query query=pg_up
 docker_inspect container=postgres-exporter
-```

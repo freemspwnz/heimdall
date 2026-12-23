@@ -14,7 +14,7 @@
 
 Рестарт `3x-ui` запрещён. Ответ — состояние контейнера и ошибки в логах. Команду рестарта не писать.
 
-```heimdall-calls
+## Checks
+
 docker_inspect container=3x-ui
 loki_query container=3x-ui since=30m
-```

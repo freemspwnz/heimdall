@@ -557,15 +557,15 @@ async def test_graph_loads_named_runbook_without_embeddings(
 
 
 @pytest.mark.asyncio
-async def test_preflight_runs_disk_fence_before_investigate(
+async def test_preflight_runs_disk_checks_before_investigate(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     body = (
         "Проверить состояние контейнера.\n"
-        "```heimdall-calls\n"
+        "## Checks\n"
         "docker_inspect container=postgres\n"
-        "```\n"
+        "## Note\n"
         "Сопоставить результат с симптомами."
     )
     (tmp_path / "demo.md").write_text(body, encoding="utf-8")
@@ -603,7 +603,7 @@ async def test_preflight_runs_disk_fence_before_investigate(
     investigate_messages = chat.calls[1]["messages"]
     assert isinstance(investigate_messages, list)
     content = investigate_messages[1].content
-    assert "```heimdall-calls" not in content
+    assert "## Checks" not in content
     assert any(
         isinstance(m, ToolMessage) and m.name == "docker_inspect"
         for m in investigate_messages
@@ -620,7 +620,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "demo.md").write_text(
-        "```heimdall-calls\ndocker_inspect container=postgres\n```",
+        "## Checks\ndocker_inspect container=postgres\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(

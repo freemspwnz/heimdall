@@ -14,6 +14,6 @@
 
 Рестарт с хостового вопроса не предлагать. Команды `docker restart` не писать.
 
-```heimdall-calls
+## Checks
+
 docker_ps
-```

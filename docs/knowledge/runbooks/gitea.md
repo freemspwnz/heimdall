@@ -15,7 +15,7 @@
 
 Рестарт `gitea` разрешён только если контейнер не running, unhealthy или exited — после подтверждения `y` / `yes`. Живой healthy gitea не рестартить.
 
-```heimdall-calls
+## Checks
+
 docker_inspect container=gitea
 loki_query container=gitea since=30m
-```

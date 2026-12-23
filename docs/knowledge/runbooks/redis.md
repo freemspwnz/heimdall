@@ -14,7 +14,7 @@
 
 Рестарт `redis` запрещён. Ответ — состояние контейнера и хвост логов. Команду рестарта не писать.
 
-```heimdall-calls
+## Checks
+
 docker_inspect container=redis
 loki_query container=redis since=30m
-```
