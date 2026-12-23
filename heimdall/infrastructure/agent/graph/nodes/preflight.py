@@ -25,32 +25,28 @@ class preflight:
                 docs_out.append(doc)
                 continue
 
-            stripped, jobs = self._scan_fences(doc.page_content)
+            stripped, body_lines = self._scan_checks(doc.page_content)
             docs_out.append(
                 Document(page_content=stripped, metadata=dict(doc.metadata))
             )
 
-            for kind, body_lines in jobs:
-                if kind == "unclosed" or body_lines is None:
-                    self._logger.warning("bad heimdall-calls fence in document")
+            for line in body_lines:
+                parsed = self._parse_call_line(line)
+                if parsed is None:
+                    self._logger.warning("bad preflight line: {}", line)
                     continue
-                for line in body_lines:
-                    parsed = self._parse_call_line(line)
-                    if parsed is None:
-                        self._logger.warning("bad heimdall-calls line: {}", line)
-                        continue
-                    name, arguments = parsed
-                    if name not in self._allowed_tools:
-                        self._logger.warning("unknown preflight tool: {}", name)
-                        continue
-                    planned.append(
-                        {
-                            "name": name,
-                            "args": dict(arguments),
-                            "id": f"preflight-{len(planned) + 1}",
-                            "type": "tool_call",
-                        }
-                    )
+                name, arguments = parsed
+                if name not in self._allowed_tools:
+                    self._logger.warning("unknown preflight tool: {}", name)
+                    continue
+                planned.append(
+                    {
+                        "name": name,
+                        "args": dict(arguments),
+                        "id": f"preflight-{len(planned) + 1}",
+                        "type": "tool_call",
+                    }
+                )
 
         update: StateUpdate = {"documents": docs_out}
         if planned:
@@ -68,55 +64,29 @@ class preflight:
         return AIMessage(content="", tool_calls=calls)
 
     @staticmethod
-    def _scan_fences(
-        text: str,
-    ) -> tuple[str, list[tuple[str, list[str] | None]]]:
+    def _scan_checks(text: str) -> tuple[str, list[str]]:
         output: list[str] = []
-        jobs: list[tuple[str, list[str] | None]] = []
-        fragment: list[str] | None = None
         body: list[str] = []
+        in_checks = False
 
         for line in text.splitlines():
-            if fragment is None:
-                if preflight._is_opener(line):
-                    fragment = [line]
-                    body = []
-                else:
-                    output.append(line)
+            heading = line.lstrip(" \t")
+            if in_checks:
+                if heading.startswith("## "):
+                    in_checks = heading == "## Checks"
+                    if not in_checks:
+                        output.append(line)
+                    continue
+                item = line.strip()
+                if item:
+                    body.append(item)
                 continue
+            if heading == "## Checks":
+                in_checks = True
+                continue
+            output.append(line)
 
-            if preflight._is_closer(line):
-                jobs.append(("run", body))
-                fragment = None
-                body = []
-            elif preflight._is_opener(line):
-                jobs.append(("unclosed", None))
-                output.extend(fragment)
-                fragment = [line]
-                body = []
-            else:
-                fragment.append(line)
-                stripped = line.strip()
-                if stripped:
-                    body.append(stripped)
-
-        if fragment is not None:
-            jobs.append(("unclosed", None))
-            output.extend(fragment)
-
-        return "\n".join(output), jobs
-
-    @staticmethod
-    def _is_opener(line: str) -> bool:
-        content = line.lstrip(" \t")
-        marker = "```heimdall-calls"
-        return content.startswith(marker) and not content[len(marker) :].strip(" ")
-
-    @staticmethod
-    def _is_closer(line: str) -> bool:
-        content = line.lstrip(" \t")
-        marker = "```"
-        return content.startswith(marker) and not content[len(marker) :].strip(" ")
+        return "\n".join(output), body
 
     @staticmethod
     def _parse_call_line(line: str) -> tuple[str, dict[str, str]] | None:
