@@ -1,28 +1,38 @@
+from itertools import chain
 from typing import Self, cast
 
+from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 
-from heimdall.application.protocols import Logger
+from heimdall.application.protocols import Logger, VectorStore
 
 from .....constants import DEFAULT_QUESTION_KIND
 from ...state import GraphState, StateUpdate
+from ...utils import _runbook_name
 from .prompts import build_classify_prompt
 from .result import ClassifyResult
+
+_WHEN_H2 = "Когда"
 
 
 class classify:
     def __init__(
-        self, chat: BaseChatModel, prompt: ChatPromptTemplate, logger: Logger
+        self,
+        chat: BaseChatModel,
+        prompt: ChatPromptTemplate,
+        store: VectorStore,
+        logger: Logger,
     ) -> None:
         self._chat = chat
         self._prompt = prompt
+        self._store = store
         self._logger = logger.bind(module=self.__class__.__name__)
 
     async def __call__(self, state: GraphState) -> StateUpdate:
-        catalog = _catalog()
+        catalog = _catalog(await self._store.aget_by_meta({}))
         names = {name for name, _block in catalog}
         kind = DEFAULT_QUESTION_KIND
         runbooks: list[str] = []
@@ -50,53 +60,54 @@ class classify:
 
     @classmethod
     async def create(
-        cls, chat: BaseChatModel, embeddings: Embeddings, logger: Logger
+        cls,
+        chat: BaseChatModel,
+        embeddings: Embeddings,
+        store: VectorStore,
+        logger: Logger,
     ) -> Self:
         prompt = await build_classify_prompt(embeddings)
-        return cls(chat, prompt, logger)
+        return cls(chat, prompt, store, logger)
 
 
-def _catalog() -> list[tuple[str, str]]:
-    from ....paths import RUNBOOKS_DIR
-
-    directory = RUNBOOKS_DIR
-    try:
-        candidates = sorted(
-            (path for path in directory.glob("*.md") if path.is_file()),
-            key=lambda path: path.name,
-        )
-    except OSError:
-        return []
-    entries: list[tuple[str, str]] = []
-    for path in candidates:
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            continue
-        entries.append((path.name, _catalog_block(path.name, text)))
-    return entries
+def _catalog(documents: list[Document]) -> list[tuple[str, str]]:
+    files: dict[str, list[Document]] = {}
+    for doc in documents:
+        name = _runbook_name(doc.metadata.get("source"))
+        if name is not None:
+            files.setdefault(name, []).append(doc)
+    return [(name, _catalog_block(name, files[name])) for name in sorted(files)]
 
 
-def _catalog_block(name: str, text: str) -> str:
-    title: str | None = None
-    section: list[str] | None = None
-    for line in text.splitlines():
-        if title is None and line.startswith("# "):
-            title = line
-            continue
+def _catalog_block(name: str, chunks: list[Document]) -> str:
+    title = next((line for doc in chunks if (line := _title(doc))), None)
+    # The store does not keep chunk order, so pick by content, not by position.
+    # A chunk without a "## " line is a preamble or a tail of a long section.
+    sections = [(doc, text) for doc in chunks if (text := _section(doc))]
+    section = next(
+        chain(
+            (text for doc, text in sections if doc.metadata.get("h2") == _WHEN_H2),
+            (text for doc, text in sections if _title(doc)),
+            (text for _doc, text in sections),
+        ),
+        None,
+    )
+    return "\n".join(part for part in (name, title, section) if part)
+
+
+def _title(doc: Document) -> str | None:
+    lines = doc.page_content.strip().splitlines()
+    if lines and lines[0].startswith("# "):
+        return lines[0].rstrip()
+    return None
+
+
+def _section(doc: Document) -> str:
+    lines = [line.rstrip() for line in doc.page_content.splitlines()]
+    for index, line in enumerate(lines):
         if line.startswith("## "):
-            if section is None:
-                section = [line]
-                continue
-            break
-        if section is not None:
-            section.append(line)
-    lines = [name]
-    if title is not None:
-        lines.append(title)
-    if section is not None:
-        lines.append("\n".join(section).strip())
-    return "\n".join(lines)
+            return "\n".join(lines[index:]).strip()
+    return ""
 
 
 def _user(question: str, catalog: list[tuple[str, str]]) -> str:

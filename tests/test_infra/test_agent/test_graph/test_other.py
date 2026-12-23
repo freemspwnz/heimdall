@@ -24,6 +24,7 @@ from tests.support import (
     non_preflight_tool_messages,
     postgres_chat,
     propose_turn,
+    runbook_store,
     text_turn,
     tool_call,
 )
@@ -41,10 +42,14 @@ async def make_graph(
     vm: FakeVictoriaMetrics,
     embedder: Any | None = None,
     seed: bool = True,
+    runbooks: dict[str, str] | None = None,
 ) -> Any:
     emb = embedder if embedder is not None else FakeEmbedder()
-    store = memory_store(emb)
-    if seed:
+    if runbooks is not None:
+        store = await runbook_store(runbooks, emb)
+    else:
+        store = memory_store(emb)
+    if seed and runbooks is None:
         await store.areplace_all(
             [
                 Document(
@@ -539,7 +544,7 @@ async def test_graph_loads_named_runbook_without_embeddings(
         docker=FakeDocker(),
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
-        seed=False,
+        runbooks={"postgres.md": body},
     )
 
     final = await graph.ainvoke(
@@ -587,6 +592,7 @@ async def test_preflight_runs_disk_checks_before_investigate(
         docker=docker,
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
+        runbooks={"demo.md": body},
     )
 
     final = await graph.ainvoke(
@@ -619,10 +625,8 @@ async def test_second_investigate_round_does_not_repeat_preflight(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "demo.md").write_text(
-        "## Checks\ndocker_inspect container=postgres\n",
-        encoding="utf-8",
-    )
+    body = "## Checks\ndocker_inspect container=postgres\n"
+    (tmp_path / "demo.md").write_text(body, encoding="utf-8")
     monkeypatch.setattr(
         "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
         tmp_path,
@@ -643,6 +647,7 @@ async def test_second_investigate_round_does_not_repeat_preflight(
         docker=docker,
         loki=FakeLoki(),
         vm=FakeVictoriaMetrics(),
+        runbooks={"demo.md": body},
     )
 
     final = await graph.ainvoke(

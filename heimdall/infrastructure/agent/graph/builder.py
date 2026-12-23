@@ -3,12 +3,12 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from langchain_core.embeddings import Embeddings
-from langchain_core.vectorstores import VectorStore
+from langchain_core.vectorstores import VectorStore as LCVectorStore
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 
-from heimdall.application.protocols import HttpClient, Logger
+from heimdall.application.protocols import HttpClient, Logger, VectorStore
 
 from ...constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
 from ...settings import Settings
@@ -43,7 +43,7 @@ from .state import GraphState
 @asynccontextmanager
 async def build_graph(
     settings: Settings,
-    store: VectorStore,
+    store: LCVectorStore,
     embeddings: Embeddings,
     semaphore: asyncio.Semaphore,
     http: HttpClient,
@@ -73,16 +73,18 @@ async def build_graph(
             fetch_k=RETRIEVE_FETCH_K,
             top_k=RETRIEVE_TOP_K,
         )
+        # The retriever needs LC search, classify/retrieve need metadata lookup.
+        if not isinstance(store, VectorStore):
+            raise TypeError(
+                f"{type(store).__name__} does not implement "
+                "heimdall.application.protocols.VectorStore"
+            )
 
         graph = StateGraph(GraphState)
-        graph.add_node("classify", await classify.create(chat, embeddings, logger))
         graph.add_node(
-            "retrieve",
-            retrieve(
-                retriever,
-                logger,
-            ),
+            "classify", await classify.create(chat, embeddings, store, logger)
         )
+        graph.add_node("retrieve", retrieve(retriever, logger))
         graph.add_node("preflight", preflight(toolkit, logger))
         graph.add_node("investigate", investigate(chat, toolkit.get_tools(), logger))
         graph.add_node("tools", ToolNode(toolkit.get_tools()))

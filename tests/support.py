@@ -5,6 +5,7 @@ from typing import Self
 
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
+from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.stores import InMemoryVectorStore
 from heimdall.infrastructure.agent.tools.results import (
     ContainerInfo,
@@ -241,6 +242,20 @@ def propose_turn(target: str | None, *, report: str = "Нужен рестарт
 
 def memory_store(embedder: Embeddings | None = None) -> InMemoryVectorStore:
     return InMemoryVectorStore(embedder or FakeEmbedder(), SilentLogger())
+
+
+async def runbook_store(
+    files: dict[str, str], embedder: Embeddings | None = None
+) -> InMemoryVectorStore:
+    """Store filled the way ingest fills it: {"postgres.md": "<markdown>"}."""
+    store = memory_store(embedder)
+    await store.areplace_all(
+        MarkdownSplitter(SilentLogger()).create_documents(
+            list(files.values()),
+            metadatas=[{"source": f"runbooks/{name}"} for name in files],
+        )
+    )
+    return store
 
 
 class SilentLogger:

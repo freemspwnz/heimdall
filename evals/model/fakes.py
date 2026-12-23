@@ -1,8 +1,11 @@
 import json
 import re
+from pathlib import Path
 from typing import Any
 
+from heimdall.application.use_cases import Ingest
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.tools.results import (
     ContainerInfo,
     DockerInspectResult,
@@ -12,10 +15,11 @@ from heimdall.infrastructure.agent.tools.results import (
     LokiQueryResult,
     MetricsQueryResult,
 )
-from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 from tests.graph_factory import build_test_graph
 from tests.support import SilentLogger, memory_store
+
+KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "docs" / "knowledge"
 
 _STATUS_RE = re.compile(
     r'"Status"\s*:\s*"(running|created|restarting|removing|paused|exited|dead)"'
@@ -171,19 +175,9 @@ async def make_graph(
 ) -> Any:
     emb = embedder if embedder is not None else FakeEmbedder()
     store = memory_store(emb)
+    logger = SilentLogger()
     if seed:
-        await store.areplace_all(
-            [
-                Document(
-                    page_content="Рестарт postgres рвёт активные соединения.",
-                    metadata={"source": "runbooks/postgres.md"},
-                ),
-                Document(
-                    page_content="Туннель локально это 3x-ui.",
-                    metadata={"source": "runbooks/tunnel.md"},
-                ),
-            ]
-        )
+        await Ingest(KNOWLEDGE_DIR, store, MarkdownSplitter(logger), logger)()
     return await build_test_graph(
         store=store,
         embedder=emb,
@@ -191,5 +185,5 @@ async def make_graph(
         docker=docker,
         loki=loki,
         vm=vm,
-        logger=SilentLogger(),
+        logger=logger,
     )

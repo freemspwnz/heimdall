@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 
 import pytest
+from heimdall.application.protocols import VectorStore
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.graph.edges import after_investigate
 from heimdall.infrastructure.agent.graph.nodes.answer import answer
@@ -13,11 +13,20 @@ from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.constants import DEFAULT_QUESTION_KIND
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
-from tests.support import RecordingLogger, SilentLogger
+from tests.support import RecordingLogger, SilentLogger, memory_store, runbook_store
 
 
-async def _classify(chat: object, logger: object | None = None) -> classify:
-    return await classify.create(chat, FakeEmbedder(), logger or SilentLogger())  # type: ignore[arg-type]
+async def _classify(
+    chat: object,
+    logger: object | None = None,
+    store: VectorStore | None = None,
+) -> classify:
+    return await classify.create(
+        chat,  # type: ignore[arg-type]
+        FakeEmbedder(),
+        store or memory_store(),
+        logger or SilentLogger(),  # type: ignore[arg-type]
+    )
 
 
 def _base_state(**overrides: object) -> GraphState:
@@ -47,17 +56,6 @@ def _kind_turn(kind: str, runbooks: list[str] | None = None) -> AIMessage:
     if runbooks is not None:
         payload["runbooks"] = runbooks
     return AIMessage(content=json.dumps(payload, ensure_ascii=False))
-
-
-def _patch_runbooks(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
-    monkeypatch.setattr(
-        "heimdall.infrastructure.agent.paths.RUNBOOKS_DIR",
-        root,
-    )
-
-
-def _write(root: Path, name: str, text: str) -> None:
-    (root / name).write_text(text, encoding="utf-8")
 
 
 POSTGRES = (
@@ -190,131 +188,122 @@ async def test_answer_empty_report_uses_final_report_fallback() -> None:
     assert COVERAGE_NOTE in report
 
 
-@pytest.mark.asyncio
-async def test_classify_catalog_sends_name_title_and_first_section(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "tunnel.md", TUNNEL)
-    _write(tmp_path, "postgres.md", POSTGRES)
-    (tmp_path / "skip.md").mkdir()
+async def _catalog_text(store: VectorStore) -> str:
     chat = FakeChatModel(responses=[_kind_turn("diagnose", [])])
-    await (await _classify(chat))(_base_state())
+    await (await _classify(chat, store=store))(_base_state())
     messages = chat.calls[0]["messages"]
     assert isinstance(messages, list)
-    assert messages[0].content == CLASSIFY_SYSTEM
-    user = messages[-1].content
-    assert "Вопрос: какие сервисы видишь?" in user
-    assert user.index("postgres.md") < user.index("tunnel.md")
-    assert "# Postgres: база" in user
-    assert "## Когда" in user
-    assert "что с базой?" in user
-    assert "между заголовком и секцией" not in user
-    assert "docker inspect postgres" not in user
-    assert "skip.md" not in user
+    return str(messages[-1].content).split("Каталог:\n\n", 1)[1]
+
+
+@pytest.mark.asyncio
+async def test_classify_sends_question_and_catalog() -> None:
+    store = await runbook_store({"postgres.md": POSTGRES})
+    chat = FakeChatModel(responses=[_kind_turn("diagnose", [])])
+    await (await _classify(chat, store=store))(_base_state())
+    messages = chat.calls[0]["messages"]
+    assert isinstance(messages, list)
     assert len(messages) > 2
-    assert "бд" in CLASSIFY_SYSTEM
-    assert "заголовку и секции" not in CLASSIFY_SYSTEM
+    assert messages[0].content == CLASSIFY_SYSTEM
+    assert messages[-1].content.startswith("Вопрос: какие сервисы видишь?\n\n")
 
 
 @pytest.mark.asyncio
-async def test_classify_skips_unreadable_file(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "postgres.md", POSTGRES)
-    bad = tmp_path / "bad.md"
-    bad.write_text("# Bad\n\n## Когда\nsecret\n", encoding="utf-8")
-    bad.chmod(0)
-    try:
-        chat = FakeChatModel(responses=[_kind_turn("diagnose", ["postgres.md"])])
-        update = await (await _classify(chat))(_base_state())
-    finally:
-        bad.chmod(0o644)
-    user = chat.calls[0]["messages"][-1].content
-    assert "secret" not in user
-    assert "postgres.md" in user
-    assert len(chat.calls) == 1
-    assert update == {"question_kind": "diagnose", "runbooks": ["postgres.md"]}
-
-
-@pytest.mark.asyncio
-async def test_classify_skips_invalid_utf8_file(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "postgres.md", POSTGRES)
-    (tmp_path / "bad.md").write_bytes(b"# Bad\n\n## When\nsecret-utf8\xff\n")
-    chat = FakeChatModel(responses=[_kind_turn("diagnose", ["postgres.md"])])
-    update = await (await _classify(chat))(_base_state())
-    user = chat.calls[0]["messages"][-1].content
-    assert "secret-utf8" not in user
-    assert "bad.md" not in user
-    assert "postgres.md" in user
-    assert len(chat.calls) == 1
-    assert update == {"question_kind": "diagnose", "runbooks": ["postgres.md"]}
-
-
-@pytest.mark.asyncio
-async def test_classify_keeps_exact_names_and_valid_kind(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "postgres.md", POSTGRES)
-    _write(tmp_path, "tunnel.md", TUNNEL)
-    raw = {
-        "question_kind": "status",
-        "runbooks": [
-            "../inventory.md",
-            "postgres.md",
-            "postgres.md",
-            "nope.md",
-            " tunnel.md ",
-            "runbooks/postgres.md",
-        ],
-    }
-    chat = FakeChatModel(
-        responses=[AIMessage(content=json.dumps(raw, ensure_ascii=False))]
+async def test_catalog_has_name_title_and_when_section_sorted_by_name() -> None:
+    store = await runbook_store({"tunnel.md": TUNNEL, "postgres.md": POSTGRES})
+    assert await _catalog_text(store) == (
+        "postgres.md\n# Postgres: база\n## Когда\nчто с базой?\n\n"
+        "tunnel.md\n# Туннель\n## Когда\nпочему отвалился туннель?"
     )
-    update = await (await _classify(chat))(_base_state())
+
+
+@pytest.mark.asyncio
+async def test_catalog_does_not_depend_on_chunk_order() -> None:
+    text = (
+        "# Диск\n\n## Куда смотреть\n\n```bash\n# место\ndf -h\n```\n\n"
+        "## Когда\n\nместо кончилось\n\n### Детали\n\nподробности\n"
+    )
+    store = await runbook_store({"disk.md": text})
+    expected = "disk.md\n# Диск\n## Когда\nместо кончилось"
+    assert await _catalog_text(store) == expected
+    await store.areplace_all(list(reversed(await store.aget_by_meta({}))))
+    assert await _catalog_text(store) == expected
+
+
+@pytest.mark.asyncio
+async def test_catalog_without_when_uses_first_section() -> None:
+    store = await runbook_store(
+        {"redis.md": "# Redis\n\n## Симптомы\n\nочередь\n\n## Рестарт\n\nнельзя\n"}
+    )
+    await store.areplace_all(list(reversed(await store.aget_by_meta({}))))
+    assert await _catalog_text(store) == "redis.md\n# Redis\n## Симптомы\nочередь"
+
+
+@pytest.mark.asyncio
+async def test_catalog_file_without_headers_is_listed_by_name() -> None:
+    store = await runbook_store({"plain.md": "просто текст\n"})
+    assert await _catalog_text(store) == "plain.md"
+
+
+@pytest.mark.asyncio
+async def test_catalog_skips_everything_but_top_level_runbooks() -> None:
+    store = memory_store()
+    await store.areplace_all(
+        [
+            Document(page_content="## Когда\nx", metadata=metadata)
+            for metadata in (
+                {"source": "inventory.md", "h2": "Когда"},
+                {"source": "runbooks/nested/deep.md", "h2": "Когда"},
+                {"source": "runbooks/notes.txt", "h2": "Когда"},
+                {"h2": "Когда"},
+            )
+        ]
+    )
+    assert await _catalog_text(store) == ""
+
+
+@pytest.mark.asyncio
+async def test_classify_keeps_exact_names_and_valid_kind() -> None:
+    store = await runbook_store({"postgres.md": POSTGRES, "tunnel.md": TUNNEL})
+    chat = FakeChatModel(
+        responses=[
+            _kind_turn(
+                "status",
+                [
+                    "../inventory.md",
+                    "inventory.md",
+                    "postgres.md",
+                    "postgres.md",
+                    "nope.md",
+                    " tunnel.md ",
+                    "runbooks/postgres.md",
+                ],
+            )
+        ]
+    )
+    update = await (await _classify(chat, store=store))(_base_state())
     assert update == {"question_kind": "status", "runbooks": ["postgres.md"]}
 
 
 @pytest.mark.asyncio
-async def test_classify_invalid_kind_defaults(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "postgres.md", POSTGRES)
+async def test_classify_invalid_kind_defaults() -> None:
+    store = await runbook_store({"postgres.md": POSTGRES})
     chat = FakeChatModel(responses=[_kind_turn("poetry", ["postgres.md"])])
-    update = await (await _classify(chat))(_base_state())
+    update = await (await _classify(chat, store=store))(_base_state())
     assert update == {"question_kind": DEFAULT_QUESTION_KIND, "runbooks": []}
 
 
 @pytest.mark.asyncio
-async def test_missing_runbooks_key_defaults_to_empty(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path)
-    _write(tmp_path, "postgres.md", POSTGRES)
+async def test_missing_runbooks_key_defaults_to_empty() -> None:
+    store = await runbook_store({"postgres.md": POSTGRES})
     chat = FakeChatModel(responses=[_kind_turn("status")])
-    update = await (await _classify(chat))(_base_state())
+    update = await (await _classify(chat, store=store))(_base_state())
     assert update == {"question_kind": "status", "runbooks": []}
 
 
 @pytest.mark.asyncio
-async def test_empty_catalog_still_calls_the_model(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    _patch_runbooks(monkeypatch, tmp_path / "missing")
-    chat = FakeChatModel(responses=[_kind_turn("meta", [])])
+async def test_empty_store_still_calls_the_model() -> None:
+    chat = FakeChatModel(responses=[_kind_turn("meta", ["postgres.md"])])
     update = await (await _classify(chat))(_base_state())
     assert len(chat.calls) == 1
     assert update == {"question_kind": "meta", "runbooks": []}
