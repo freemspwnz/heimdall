@@ -9,6 +9,7 @@
 ### Fixed
 
 - Preflight warnings for a bad line or unknown tool include the runbook `source`
+- A `## Checks` section now ends at the next H1 or H2 heading
 
 ## [0.7.0]
 

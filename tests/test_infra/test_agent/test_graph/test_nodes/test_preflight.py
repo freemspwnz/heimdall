@@ -168,6 +168,29 @@ async def test_lowercase_checks_header_is_ignored() -> None:
     assert "messages" not in result
 
 
+async def test_h1_closes_checks_section() -> None:
+    node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
+
+    result = await node(
+        _state(
+            text=(
+                "## Checks\n"
+                "docker_ps\n"
+                "# Other\n"
+                "docker_inspect container=postgres\n"
+                "keep this"
+            )
+        )
+    )
+
+    assert (
+        result["documents"][0].page_content
+        == "# Other\ndocker_inspect container=postgres\nkeep this"
+    )
+    calls = _planned_calls(result)
+    assert [call["name"] for call in calls] == ["docker_ps"]
+
+
 async def test_h3_does_not_close_checks_section() -> None:
     node = preflight(FakeToolkit(), SilentLogger())  # type: ignore[arg-type]
 

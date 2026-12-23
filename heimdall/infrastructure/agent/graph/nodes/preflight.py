@@ -81,7 +81,7 @@ class preflight:
         for line in text.splitlines():
             heading = line.lstrip(" \t")
             if in_checks:
-                if heading.startswith("## "):
+                if heading.startswith("# ") or heading.startswith("## "):
                     in_checks = heading == "## Checks"
                     if not in_checks:
                         output.append(line)
