@@ -4,7 +4,7 @@
 
 Open-source DevOps agent for a homelab.
 
-You ask a question in the CLI. Heimdall classifies it, loads matching runbooks from disk, optionally runs their `heimdall-calls` checklists, then may query Loki, VictoriaMetrics, and Docker. Status and meta questions get a short report without a restart proposal. If a restart still looks like the fix, it prints the exact command and waits for latin `y` / `yes`. It never restarts anything on its own.
+You ask a question in the CLI. Heimdall classifies it, loads matching runbooks from disk, optionally runs their `## Checks` lists, then may query Loki, VictoriaMetrics, and Docker. Status and meta questions get a short report without a restart proposal. If a restart still looks like the fix, it prints the exact command and waits for latin `y` / `yes`. It never restarts anything on its own.
 
 Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Telegram, no unrestricted shell. Knowledge is your inventory and runbooks — not upstream wikis. Vector search is only a fallback when no runbook file was loaded.
 
@@ -63,7 +63,7 @@ ingest
 
 `ingest` queues a background task and prints the chunk count when it finishes.
 
-## Knowledge and `heimdall-calls`
+## Knowledge and Checks
 
 Set `KNOWLEDGE_DIR` (Compose default: `./docs/knowledge` → `/app/docs/knowledge`). Layout:
 
@@ -72,19 +72,19 @@ Set `KNOWLEDGE_DIR` (Compose default: `./docs/knowledge` → `/app/docs/knowledg
 
 Selected runbooks are read whole from disk into the graph. Embeddings search and cross-encoder rerank run only if no file loaded.
 
-Optional closed fences in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. Closed fences are stripped from the text the model sees; unclosed fences are left in place and recorded as errors.
+Optional `## Checks` sections in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. The section is stripped from the text the model sees.
 
-````markdown
-```heimdall-calls
+```markdown
+## Checks
+
 docker_inspect container=postgres
 loki_query container=postgres since=30m
 vm_query query=pg_up
 ```
-````
 
-One tool name per line; `key=value` args (quotes keep spaces). Read tools take `container=` (`docker_inspect`, `docker_logs`, `loki_query`); Loki builds LogQL from the container name (`filter=` / `since=` optional). `vm_query` uses MetricsQL `query=` and/or scrape `job=`. Fence is optional — not every runbook needs one. Demo content lives under `docs/knowledge`.
+One tool name per line; `key=value` args (quotes keep spaces). Read tools take `container=` (`docker_inspect`, `docker_logs`, `loki_query`); Loki builds LogQL from the container name (`filter=` / `since=` optional). `vm_query` uses MetricsQL `query=` and/or scrape `job=`. The section is optional — not every runbook needs one. Demo content lives under `docs/knowledge`.
 
-`ingest` still indexes the tree for the search fallback. After changing runbook **files** for file-by-source / fences, a restart is enough for disk reads; re-`ingest` only if you care about the vector index.
+`ingest` still indexes the tree for the search fallback. After changing runbook **files** for file-by-source / Checks, a restart is enough for disk reads; re-`ingest` only if you care about the vector index.
 
 ## Docker / Compose (guest)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
+
 ## [0.7.0]
 
 ### Added
