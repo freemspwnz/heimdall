@@ -4,9 +4,9 @@
 
 Open-source DevOps agent for a homelab.
 
-You ask a question in the CLI. Heimdall classifies it, loads matching runbooks from disk, optionally runs their `## Checks` lists, then may query Loki, VictoriaMetrics, and Docker. Status and meta questions get a short report without a restart proposal. If a restart still looks like the fix, it prints the exact command and waits for latin `y` / `yes`. It never restarts anything on its own.
+You ask a question in the CLI. Heimdall classifies it, loads matching runbooks from the vector store, optionally runs their `## Checks` lists, then may query Loki, VictoriaMetrics, and Docker. Status and meta questions get a short report without a restart proposal. If a restart still looks like the fix, it prints the exact command and waits for latin `y` / `yes`. It never restarts anything on its own.
 
-Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Telegram, no unrestricted shell. Knowledge is your inventory and runbooks — not upstream wikis. Vector search is only a fallback when no runbook file was loaded.
+Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Telegram, no unrestricted shell. Knowledge is your inventory and runbooks — not upstream wikis. Vector search is only a fallback when no runbook was selected or found.
 
 ## Stack
 
@@ -70,9 +70,9 @@ Set `KNOWLEDGE_DIR` (Compose default: `./docs/knowledge` → `/app/docs/knowledg
 - `inventory.md` — service passport for ingest / context
 - `runbooks/*.md` — one file per topic; `classify` picks names from this catalog
 
-Selected runbooks are read whole from disk into the graph. Embeddings search and cross-encoder rerank run only if no file loaded.
+The disk is only the input of `ingest`. At runtime `classify`, `retrieve`, and Checks read the vector store: the catalog is built from stored chunks, and a selected runbook brings all of its chunks into the graph. Embeddings search and cross-encoder rerank run only if no selected runbook is in the store.
 
-Optional `## Checks` sections in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. The section is stripped from the text the model sees.
+Optional `## Checks` sections in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. They run only when every loaded chunk belongs to a selected runbook, so a fallback search hit from another file never triggers a checklist. Executed sections are removed from what the model sees. Everything up to the next `##` heading or the end of the file belongs to the section, so keep `## Checks` last or follow it with another `##`.
 
 ```markdown
 ## Checks
@@ -84,7 +84,7 @@ vm_query query=pg_up
 
 One tool name per line; `key=value` args (quotes keep spaces). Read tools take `container=` (`docker_inspect`, `docker_logs`, `loki_query`); Loki builds LogQL from the container name (`filter=` / `since=` optional). `vm_query` uses MetricsQL `query=` and/or scrape `job=`. The section is optional — not every runbook needs one. Demo content lives under `docs/knowledge`.
 
-`ingest` still indexes the tree for the search fallback. After changing runbook **files** for file-by-source / Checks, a restart is enough for disk reads; re-`ingest` only if you care about the vector index.
+After changing anything under `KNOWLEDGE_DIR`, run `ingest` again. A restart alone does not pick up edited files, and before the first `ingest` the catalog is empty.
 
 ## Docker / Compose (guest)
 

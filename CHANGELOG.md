@@ -2,14 +2,29 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- uv dependency group `embeddings` renamed to `transformers` (use `uv sync --group transformers`)
+- Docker image build target and tags `embeddings` renamed to `full` (`HEIMDALL_IMAGE_TARGET=full`, `ghcr.io/...:full`)
+
+### Added
+
+- PGVector hybrid search (vector plus full-text) configured on store startup
+- HNSW index on stored embeddings via langchain-postgres hybrid search setup
+- Cross-encoder reranking after vector retrieval (`CROSS_ENCODER_TYPE` local or llamacpp)
+- llama.cpp OpenAI-compatible HTTP clients for embeddings (`/v1/embeddings`) and cross-encoders (`/v1/rerank`)
+- Structured serve and graph logging (retrieve `sources=`, preflight planned tools, classify `question_kind`, ask/run lifecycle)
+
 ### Changed
 
+- Runtime knowledge comes from the vector store: `classify`, `retrieve`, and `## Checks` no longer read runbook files. Disk is only the `ingest` input, so edited files need a re-ingest
+- `## Checks` runs only when every loaded chunk belongs to a selected runbook; the splitter keeps the section in one chunk
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
 
 ### Fixed
 
 - Preflight warnings for a bad line or unknown tool include the runbook `source`
-- A `## Checks` section now ends at the next H1 or H2 heading
+- Ingest splits markdown on `##` and `###` only; text under a lone `#` inside `## Checks` stays in the Checks chunk (put another `##` after Checks to end the section early)
 
 ## [0.7.0]
 
