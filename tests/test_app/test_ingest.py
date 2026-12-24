@@ -101,8 +101,8 @@ async def test_ingest_keeps_headers_readable_from_store(tmp_path: Path) -> None:
     docs = await store.aget_by_meta({})
     assert [doc.metadata for doc in docs] == [
         {"source": "inventory.md"},
-        {"source": "runbooks/tunnel.md", "h2": "Когда"},
-        {"source": "runbooks/tunnel.md", "h2": "Checks"},
+        {"source": "runbooks/tunnel.md", "h1": "Tunnel", "h2": "Когда"},
+        {"source": "runbooks/tunnel.md", "h1": "Tunnel", "h2": "Checks"},
     ]
     assert all(doc.id for doc in docs)
 

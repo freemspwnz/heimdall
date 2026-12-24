@@ -29,9 +29,9 @@ def test_create_documents_keeps_source_and_headers() -> None:
     )
     docs = _create(text)
     assert [doc.metadata for doc in docs] == [
-        SOURCE,
-        {**SOURCE, "h2": "Postgres"},
-        {**SOURCE, "h2": "Postgres", "h3": "Symptoms"},
+        {**SOURCE, "h1": "Hosts"},
+        {**SOURCE, "h1": "Hosts", "h2": "Postgres"},
+        {**SOURCE, "h1": "Hosts", "h2": "Postgres", "h3": "Symptoms"},
     ]
     assert "overview" in docs[0].page_content
     assert "## Postgres" in docs[1].page_content
@@ -73,6 +73,24 @@ def test_long_section_is_recursively_split() -> None:
     joined = "\n".join(doc.page_content for doc in docs)
     assert "postgres" in joined
     assert "border" in joined
+
+
+def test_h1_is_stored_in_metadata() -> None:
+    docs = _create("# Hosts\n\noverview\n\n## Postgres\n\npg body\n")
+    assert [doc.metadata.get("h1") for doc in docs] == ["Hosts", "Hosts"]
+
+
+def test_h1_closes_previous_h2_section() -> None:
+    docs = _create(
+        "## Checks\n\ndocker_ps\n\n# Other\n\nstill checks?\n\n## After\n\nx\n"
+    )
+    assert [doc.metadata for doc in docs] == [
+        {**SOURCE, "h2": "Checks"},
+        {**SOURCE, "h1": "Other"},
+        {**SOURCE, "h1": "Other", "h2": "After"},
+    ]
+    assert "still checks?" not in docs[0].page_content
+    assert docs[1].metadata.get("h2") is None
 
 
 def test_long_checks_section_stays_whole() -> None:

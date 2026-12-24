@@ -240,6 +240,24 @@ async def test_catalog_without_when_uses_first_section() -> None:
 
 
 @pytest.mark.asyncio
+async def test_catalog_title_comes_from_h1_metadata() -> None:
+    store = memory_store()
+    await store.areplace_all(
+        [
+            Document(
+                page_content="## Когда\nместо кончилось",
+                metadata={
+                    "source": "runbooks/disk.md",
+                    "h1": "Диск",
+                    "h2": "Когда",
+                },
+            )
+        ]
+    )
+    assert await _catalog_text(store) == "disk.md\n# Диск\n## Когда\nместо кончилось"
+
+
+@pytest.mark.asyncio
 async def test_catalog_file_without_headers_is_listed_by_name() -> None:
     store = await runbook_store({"plain.md": "просто текст\n"})
     assert await _catalog_text(store) == "plain.md"

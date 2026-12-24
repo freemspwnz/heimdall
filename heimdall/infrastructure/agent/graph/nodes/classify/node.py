@@ -87,7 +87,7 @@ def _catalog_block(name: str, chunks: list[Document]) -> str:
     section = next(
         chain(
             (text for doc, text in sections if doc.metadata.get("h2") == _WHEN_H2),
-            (text for doc, text in sections if _title(doc)),
+            (text for doc, text in sections if _opens_with_h1(doc)),
             (text for _doc, text in sections),
         ),
         None,
@@ -96,10 +96,15 @@ def _catalog_block(name: str, chunks: list[Document]) -> str:
 
 
 def _title(doc: Document) -> str | None:
-    lines = doc.page_content.strip().splitlines()
-    if lines and lines[0].startswith("# "):
-        return lines[0].rstrip()
+    raw = doc.metadata.get("h1")
+    if isinstance(raw, str) and (title := raw.strip()):
+        return f"# {title}"
     return None
+
+
+def _opens_with_h1(doc: Document) -> bool:
+    lines = doc.page_content.strip().splitlines()
+    return bool(lines and lines[0].startswith("# "))
 
 
 def _section(doc: Document) -> str:

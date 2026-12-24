@@ -1,5 +1,3 @@
-"""Сборка графа для тестов/evals без прод-DI и без правок runtime builder."""
-
 from typing import Any
 
 from heimdall.application.protocols import Logger, VectorStore

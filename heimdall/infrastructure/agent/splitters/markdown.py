@@ -15,7 +15,11 @@ from ...constants import CHECKS_H2
 class MarkdownSplitter(TextSplitter):
     _CHUNK_SIZE = 800
     _CHUNK_OVERLAP = 100
-    _HEADERS: ClassVar[list[tuple[str, str]]] = [("##", "h2"), ("###", "h3")]
+    _HEADERS: ClassVar[list[tuple[str, str]]] = [
+        ("#", "h1"),
+        ("##", "h2"),
+        ("###", "h3"),
+    ]
 
     def __init__(self, logger: Logger) -> None:
         super().__init__(

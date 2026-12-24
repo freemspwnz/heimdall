@@ -548,11 +548,11 @@ async def test_graph_loads_named_runbook_from_store() -> None:
     assert [(d.page_content, d.metadata) for d in final["documents"]] == [
         (
             "# Postgres  \n## Когда  \nбаза",
-            {"source": "runbooks/postgres.md", "h2": "Когда"},
+            {"source": "runbooks/postgres.md", "h1": "Postgres", "h2": "Когда"},
         ),
         (
             "## Рестарт  \nнельзя",
-            {"source": "runbooks/postgres.md", "h2": "Рестарт"},
+            {"source": "runbooks/postgres.md", "h1": "Postgres", "h2": "Рестарт"},
         ),
     ]
     assert final["report"]

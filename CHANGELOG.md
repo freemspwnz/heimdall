@@ -20,11 +20,11 @@
 - Runtime knowledge comes from the vector store: `classify`, `retrieve`, and `## Checks` no longer read runbook files. Disk is only the `ingest` input, so edited files need a re-ingest
 - `## Checks` runs only when every loaded chunk belongs to a selected runbook; the splitter keeps the section in one chunk
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
+- Ingest splits markdown on `#`, `##`, and `###`; chunk metadata keeps `h1`/`h2`/`h3`, and a new `#` heading closes the previous section
 
 ### Fixed
 
 - Preflight warnings for a bad line or unknown tool include the runbook `source`
-- Ingest splits markdown on `##` and `###` only; text under a lone `#` inside `## Checks` stays in the Checks chunk (put another `##` after Checks to end the section early)
 
 ## [0.7.0]
 
