@@ -1,4 +1,3 @@
-from itertools import chain
 from typing import Self, cast
 
 from langchain_core.documents import Document
@@ -81,14 +80,13 @@ def _catalog(documents: list[Document]) -> list[tuple[str, str]]:
 
 def _catalog_block(name: str, chunks: list[Document]) -> str:
     title = next((line for doc in chunks if (line := _title(doc))), None)
-    # The store does not keep chunk order, so pick by content, not by position.
-    # A chunk without a "## " line is a preamble or a tail of a long section.
-    sections = [(doc, text) for doc in chunks if (text := _section(doc))]
+    # The store does not keep chunk order. One `Когда` is enough; several
+    # are an authoring error, so the first store hit is used as-is.
     section = next(
-        chain(
-            (text for doc, text in sections if doc.metadata.get("h2") == _WHEN_H2),
-            (text for doc, text in sections if _opens_with_h1(doc)),
-            (text for _doc, text in sections),
+        (
+            text
+            for doc in chunks
+            if doc.metadata.get("h2") == _WHEN_H2 and (text := _section(doc))
         ),
         None,
     )
@@ -100,11 +98,6 @@ def _title(doc: Document) -> str | None:
     if isinstance(raw, str) and (title := raw.strip()):
         return f"# {title}"
     return None
-
-
-def _opens_with_h1(doc: Document) -> bool:
-    lines = doc.page_content.strip().splitlines()
-    return bool(lines and lines[0].startswith("# "))
 
 
 def _section(doc: Document) -> str:

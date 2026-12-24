@@ -70,7 +70,7 @@ Set `KNOWLEDGE_DIR` (Compose default: `./docs/knowledge` → `/app/docs/knowledg
 - `inventory.md` — service passport for ingest / context
 - `runbooks/*.md` — one file per topic; `classify` picks names from this catalog
 
-The disk is only the input of `ingest`. At runtime `classify`, `retrieve`, and Checks read the vector store: the catalog is built from stored chunks, and a selected runbook brings all of its chunks into the graph. Embeddings search and cross-encoder rerank run only if no selected runbook is in the store.
+The disk is only the input of `ingest`. At runtime `classify`, `retrieve`, and Checks read the vector store: the catalog is built from stored chunks (file name, H1, and `## Когда` when present), and a selected runbook brings all of its chunks into the graph. Embeddings search and cross-encoder rerank run only if no selected runbook is in the store.
 
 Optional `## Checks` sections in a runbook are executed once per question in `preflight`, before investigate, outside the model's tool budget. They run only when every loaded chunk belongs to a selected runbook, so a fallback search hit from another file never triggers a checklist. Executed sections are removed from what the model sees. Everything up to the next `#`, `##`, or `###` heading or the end of the file belongs to the section, so keep `## Checks` last or follow it with another heading.
 

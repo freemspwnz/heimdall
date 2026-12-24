@@ -231,12 +231,40 @@ async def test_catalog_does_not_depend_on_chunk_order() -> None:
 
 
 @pytest.mark.asyncio
-async def test_catalog_without_when_uses_first_section() -> None:
+async def test_catalog_without_when_omits_section() -> None:
     store = await runbook_store(
         {"redis.md": "# Redis\n\n## Симптомы\n\nочередь\n\n## Рестарт\n\nнельзя\n"}
     )
     await store.areplace_all(list(reversed(await store.aget_by_meta({}))))
-    assert await _catalog_text(store) == "redis.md\n# Redis\n## Симптомы\nочередь"
+    assert await _catalog_text(store) == "redis.md\n# Redis"
+
+
+@pytest.mark.asyncio
+async def test_catalog_with_multiple_when_uses_first_store_hit() -> None:
+    store = memory_store()
+    await store.areplace_all(
+        [
+            Document(
+                page_content="## Когда\nпервый",
+                metadata={
+                    "source": "runbooks/disk.md",
+                    "h1": "Диск",
+                    "h2": "Когда",
+                },
+            ),
+            Document(
+                page_content="## Когда\nвторой",
+                metadata={
+                    "source": "runbooks/disk.md",
+                    "h1": "Диск",
+                    "h2": "Когда",
+                },
+            ),
+        ]
+    )
+    assert await _catalog_text(store) == "disk.md\n# Диск\n## Когда\nпервый"
+    await store.areplace_all(list(reversed(await store.aget_by_meta({}))))
+    assert await _catalog_text(store) == "disk.md\n# Диск\n## Когда\nвторой"
 
 
 @pytest.mark.asyncio

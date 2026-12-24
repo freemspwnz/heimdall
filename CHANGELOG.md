@@ -18,6 +18,7 @@
 ### Changed
 
 - Runtime knowledge comes from the vector store: `classify`, `retrieve`, and `## Checks` no longer read runbook files. Disk is only the `ingest` input, so edited files need a re-ingest
+- The classify catalog lists a runbook by name and H1, and includes `## Когда` when that section exists; a missing `Когда` leaves the section empty
 - `## Checks` runs only when every loaded chunk belongs to a selected runbook; the splitter keeps the section in one chunk
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
 - Ingest splits markdown on `#`, `##`, and `###`; chunk metadata keeps `h1`/`h2`/`h3`, and a new `#` heading closes the previous section
