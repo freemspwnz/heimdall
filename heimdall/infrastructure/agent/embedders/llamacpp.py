@@ -57,6 +57,13 @@ class LlamaCppEmbeddings(Embeddings):
         return vectors[0]
 
     def _run[T](self, coro: Coroutine[object, object, T]) -> T:
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is self._loop:
+            coro.close()
+            raise RuntimeError("embeddings must not be called from the same loop")
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)
         return future.result()
 
