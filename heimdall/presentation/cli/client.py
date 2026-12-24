@@ -11,9 +11,8 @@ from heimdall.application.protocols import HttpClient, HttpResponse
 from heimdall.domain.models import Action
 from heimdall.infrastructure.aiohttp import build_timeout
 
-# SSE ask can run for minutes (GigaChat + tools)
-_ASK_TIMEOUT = build_timeout(total=None, sock_connect=10)
-_RESUME_TIMEOUT = build_timeout(total=30, sock_connect=10)
+# SSE ask and resume can run for minutes (GigaChat + tools)
+_SSE_TIMEOUT = build_timeout(total=None, sock_connect=10)
 _PROBE_TIMEOUT = build_timeout(total=5, sock_connect=5)
 _INGEST_TIMEOUT = build_timeout(total=None, sock_connect=10)
 _INGEST_STATUS_TIMEOUT = build_timeout(total=30, sock_connect=10)
@@ -40,22 +39,24 @@ class AgentClient:
         async with self._http.post(
             url,
             json={"question": question},
-            timeout=_ASK_TIMEOUT,
+            timeout=_SSE_TIMEOUT,
             headers={"Connection": "close"},
         ) as resp:
             resp.raise_for_status()
             async for event in self._iter_sse(resp):
                 yield event
 
-    async def resume(self, run_id: str, decision: bool) -> None:
-        url = urljoin(self._base_url, f"v1/runs/{run_id}/resume")
+    async def resume(self, run_id: str, decision: bool) -> AsyncIterator[RunEvent]:
+        url = urljoin(self._base_url, f"v1/resume/{run_id}")
         async with self._http.post(
             url,
             json={"decision": decision},
-            timeout=_RESUME_TIMEOUT,
+            timeout=_SSE_TIMEOUT,
             headers={"Connection": "close"},
         ) as resp:
             resp.raise_for_status()
+            async for event in self._iter_sse(resp):
+                yield event
 
     async def ingest(self, *, on_queued: Callable[[str], None] | None = None) -> int:
         task_id = await self._enqueue_ingest()

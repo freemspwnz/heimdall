@@ -1,7 +1,6 @@
-import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
-from typing import Any, Literal
+from typing import Any
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
@@ -24,27 +23,14 @@ class LangGraphRunner:
         logger: Logger,
     ) -> None:
         self._graph = graph
-        self._waiting: dict[str, asyncio.Future[bool]] = {}
         self._resuming: set[str] = set()
         self._logger = logger.bind(module=self.__class__.__name__)
 
-    async def start(self, question: str) -> AsyncIterator[RunEvent]:
+    def start(self, question: str) -> AsyncIterator[RunEvent]:
         run_id = str(uuid4())
         q = question.replace("\n", " ")
         self._logger.info("ask start run_id={} question={!r}", run_id, q)
-        payload: GraphState | Command[Any] = self._initial_state(question)
-        while True:
-            decision: bool | None = None
-            async for event in self._stream(run_id, payload):
-                if event.type != "hitl":
-                    yield event
-                    continue
-                decision_future = self._register_wait(run_id)
-                yield event
-                decision = await self._await_decision(run_id, decision_future)
-            if decision is None:
-                return
-            payload = self._resume_command(run_id, decision)
+        return self._stream(run_id, self._initial_state(question))
 
     async def resume(self, run_id: str, accepted: bool) -> AsyncIterator[RunEvent]:
         """Continue an interrupted run.
@@ -53,7 +39,8 @@ class LangGraphRunner:
         """
         with self._claim(run_id):
             await self._ensure_waiting(run_id)
-            command = self._resume_command(run_id, accepted)
+            self._logger.info("ask resume run_id={} accepted={}", run_id, accepted)
+            command: Command[Any] = Command(resume="yes" if accepted else "no")
             async for event in self._stream(run_id, command):
                 yield event
 
@@ -79,10 +66,6 @@ class LangGraphRunner:
             raise UnknownRun(run_id)
         if not snapshot.interrupts:
             raise RunNotWaiting(run_id)
-
-    def _resume_command(self, run_id: str, accepted: bool) -> Command[Any]:
-        self._logger.info("ask resume run_id={} accepted={}", run_id, accepted)
-        return Command(resume="yes" if accepted else "no")
 
     async def _stream(
         self,
@@ -133,40 +116,6 @@ class LangGraphRunner:
         except Exception as exc:
             self._logger.exception("ask failed run_id={}", run_id)
             yield RunEvent(type="error", text=str(exc), run_id=run_id)
-
-    async def decide(
-        self, run_id: str, accepted: bool
-    ) -> Literal["unknown", "not_waiting", "ok"]:
-        future = self._waiting.get(run_id)
-        if future is None:
-            self._logger.warning("decide unknown run_id={}", run_id)
-            return "unknown"
-        if future.done():
-            self._logger.warning("decide not_waiting run_id={}", run_id)
-            return "not_waiting"
-        future.set_result(accepted)
-        self._logger.info("decide ok run_id={} accepted={}", run_id, accepted)
-        return "ok"
-
-    def _register_wait(self, run_id: str) -> asyncio.Future[bool]:
-        future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        self._waiting[run_id] = future
-        return future
-
-    async def _await_decision(
-        self,
-        run_id: str,
-        future: asyncio.Future[bool],
-    ) -> bool:
-        try:
-            return await future
-        except asyncio.CancelledError:
-            self._logger.warning("ask hitl cancelled run_id={}", run_id)
-            if not future.done():
-                future.set_result(False)
-            return False
-        finally:
-            self._waiting.pop(run_id, None)
 
     async def _read_state(self, config: RunnableConfig) -> dict[str, Any]:
         snapshot = await self._graph.aget_state(config)

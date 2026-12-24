@@ -90,64 +90,30 @@ async def test_ask_yields_report_without_hitl() -> None:
 
 
 @pytest.mark.asyncio
+async def test_start_ends_on_hitl() -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    async with asyncio.timeout(5):
+        events = [e async for e in runner.start(POSTGRES_QUESTION)]
+    assert events[-1].type == "hitl"
+    assert isinstance(events[-1].action, Action)
+    assert events[-1].action.target == "gitea"
+    assert not any(e.type == "report" for e in events)
+    assert docker.restart_calls == []
+
+
+@pytest.mark.asyncio
 async def test_second_ask_while_hitl_is_not_rejected_busy() -> None:
     runner = LangGraphRunner(await graph_that_waits_on_hitl(), SilentLogger())
-    waiting = runner.start("first")
-    first = await waiting.__anext__()
-    while first.type != "hitl":
-        first = await waiting.__anext__()
+    run_id = await _interrupted_run(runner)
 
-    second = runner.start("second")
-    second_first = await second.__anext__()
+    async with aclosing(runner.start("second")) as second:
+        second_first = await anext(second)
     assert second_first.type != "busy"
-    await second.aclose()
+    assert second_first.run_id != run_id
 
-    await runner.decide(first.run_id, False)
-    rest = [e async for e in waiting]
-    assert any(e.type == "report" for e in rest)
-
-
-@pytest.mark.asyncio
-async def test_cancel_hitl_resumes_no_without_restart() -> None:
-    docker = FakeDocker()
-    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
-    gen = runner.start(POSTGRES_QUESTION)
-    hitl = await _next_hitl(gen)
-    assert hitl.action is not None
-    assert isinstance(hitl.action, Action)
-    await runner.decide(hitl.run_id, False)
-    rest = [e async for e in gen]
-    assert docker.restart_calls == []
-    assert any(e.type == "report" for e in rest)
-
-
-@pytest.mark.asyncio
-async def test_waiting_task_cancelled_resumes_no_without_restart() -> None:
-    """Consumer/task cancel while awaiting HITL Future → treat as no."""
-    docker = FakeDocker()
-    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
-    gen = runner.start(POSTGRES_QUESTION)
-    hitl = await _next_hitl(gen)
-    assert hitl.run_id is not None
-
-    async def drain_after_hitl() -> list[RunEvent]:
-        return [e async for e in gen]
-
-    task = asyncio.create_task(drain_after_hitl())
-    done, _pending = await asyncio.wait({task}, timeout=0.05)
-    assert not done, "drain should block on HITL Future"
-
-    task.cancel()
-    rest = await task
-
-    assert docker.restart_calls == []
-    assert any(e.type == "report" for e in rest)
-    assert hitl.run_id not in runner._waiting
-
-    follow_up = runner.start("ping")
-    first = await follow_up.__anext__()
-    assert first.type != "busy"
-    await follow_up.aclose()
+    rest = [e async for e in runner.resume(run_id, False)]
+    assert rest[-1].type == "report"
 
 
 @pytest.mark.asyncio
@@ -161,30 +127,11 @@ async def test_runner_logs_start_and_done() -> None:
 
 
 @pytest.mark.asyncio
-async def test_runner_logs_hitl_and_decide() -> None:
+async def test_runner_logs_hitl() -> None:
     logger = RecordingLogger()
     runner = LangGraphRunner(await graph_with_restart(FakeDocker()), logger)
-    gen = runner.start(POSTGRES_QUESTION)
-    hitl = await _next_hitl(gen)
-    assert any(
-        "ask hitl" in line and "run_id=" in line and "gitea" in line
-        for line in logger.lines
-    )
-    result = await runner.decide(hitl.run_id, False)
-    assert result == "ok"
-    assert any(
-        "decide ok" in line and "accepted=False" in line for line in logger.lines
-    )
-    _ = [e async for e in gen]
-
-
-@pytest.mark.asyncio
-async def test_runner_logs_decide_unknown() -> None:
-    logger = RecordingLogger()
-    runner = LangGraphRunner(await graph_without_proposal(), logger)
-    result = await runner.decide("missing", True)
-    assert result == "unknown"
-    assert any("decide unknown" in line for line in logger.lines)
+    run_id = await _interrupted_run(runner)
+    assert f"ask hitl run_id={run_id} tool=restart target=gitea" in logger.lines
 
 
 @pytest.mark.asyncio

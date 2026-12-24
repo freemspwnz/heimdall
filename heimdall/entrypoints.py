@@ -21,7 +21,6 @@ async def serve() -> int:
     logger = get_logger(settings)
     async with Container.open(settings, logger) as c:
         app_deps = FastAPIDeps(
-            decide=c.decide_uc,
             investigate=c.investigate_uc,
             resume=c.resume_uc,
             scheduler=c.scheduler,

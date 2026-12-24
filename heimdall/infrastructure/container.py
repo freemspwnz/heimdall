@@ -13,7 +13,7 @@ from heimdall.application.protocols import (
     Scheduler,
     VectorStore,
 )
-from heimdall.application.use_cases import Decide, Ingest, Investigate, Resume
+from heimdall.application.use_cases import Ingest, Investigate, Resume
 
 from .agent import build_graph
 from .agent.embedders import build_embeddings
@@ -71,10 +71,6 @@ class Container:
             MarkdownSplitter(self._logger),
             self._logger,
         )
-
-    @cached_property
-    def decide_uc(self) -> Decide:
-        return Decide(self._graph)
 
     @cached_property
     def investigate_uc(self) -> Investigate:

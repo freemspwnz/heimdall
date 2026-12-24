@@ -4,23 +4,15 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from heimdall.application.protocols import Logger, Scheduler
-from heimdall.application.use_cases import Decide, Investigate, Resume
+from heimdall.application.use_cases import Investigate, Resume
 
 
 @dataclass
 class FastAPIDeps:
-    decide: Decide
     investigate: Investigate
     resume: Resume
     scheduler: Scheduler
     logger: Logger
-
-
-def get_decide(request: Request) -> Decide:
-    return cast(Decide, request.app.state.deps.decide)
-
-
-DecideDep = Annotated[Decide, Depends(get_decide)]
 
 
 def get_investigate(request: Request) -> Investigate:

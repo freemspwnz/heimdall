@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 import uvicorn
 from heimdall.application.models import TaskResult
-from heimdall.application.use_cases import Decide, Investigate, Resume
+from heimdall.application.use_cases import Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -77,7 +77,6 @@ def _app(
 ) -> Any:
     return create_app(
         deps=FastAPIDeps(
-            decide=Decide(graph),
             investigate=Investigate(graph),
             resume=Resume(graph),
             scheduler=scheduler or FakeScheduler(),
@@ -168,15 +167,15 @@ async def test_client_ask_and_resume_hitl(
     async for base_url in serve_app(app):
         async with _http() as http:
             client = AgentClient(base_url, http)
-            events = []
-            async for event in client.ask(POSTGRES_QUESTION):
-                events.append(event)
-                if event.type == "hitl":
-                    assert event.run_id is not None
-                    assert event.action is not None
-                    await client.resume(event.run_id, True)
-        assert any(e.type == "hitl" for e in events)
-        assert any(e.type == "report" for e in events)
+            async with asyncio.timeout(5):
+                asked = [e async for e in client.ask(POSTGRES_QUESTION)]
+            hitl = asked[-1]
+            assert hitl.type == "hitl"
+            assert hitl.run_id is not None
+            assert hitl.action is not None
+            resumed = [e async for e in client.resume(hitl.run_id, True)]
+        assert not any(e.type == "report" for e in asked)
+        assert resumed[-1].type == "report"
         assert docker.restart_calls == ["gitea"]
         return
 
@@ -241,6 +240,38 @@ async def test_repl_cyrillic_yes_does_not_restart(
         assert "gitea" in joined.lower()
         assert "Команду не применял." in joined
         assert "Стало: healthy." not in joined
+        return
+
+
+@pytest.mark.asyncio
+async def test_repl_eof_on_confirm_leaves_run_interrupted(
+    serve_app: Callable[[Any], AsyncIterator[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
+    outputs: list[str] = []
+    resumed: list[str] = []
+
+    def record_resume(self: AgentClient, run_id: str, decision: bool) -> None:
+        resumed.append(run_id)
+
+    monkeypatch.setattr(AgentClient, "resume", record_resume)
+
+    async for base_url in serve_app(_app(runner)):
+        async with _http() as http:
+            code = await run_repl(
+                AgentClient(base_url, http),
+                input_fn=lambda: next(answers),
+                confirm_fn=lambda: None,
+                output_fn=outputs.append,
+            )
+        assert code == 0
+        assert "Команда: docker restart gitea" in outputs
+        assert not any(ASK_FAILED in line for line in outputs)
+        assert resumed == []
+        assert docker.restart_calls == []
         return
 
 

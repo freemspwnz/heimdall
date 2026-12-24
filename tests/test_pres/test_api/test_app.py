@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Any
@@ -6,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 from heimdall.application.models import RunEvent, TaskResult
-from heimdall.application.use_cases import Decide, Investigate, Resume
+from heimdall.application.use_cases import Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -80,7 +81,6 @@ def _app(
 ) -> Any:
     return create_app(
         deps=FastAPIDeps(
-            decide=Decide(graph),
             investigate=Investigate(graph),
             resume=Resume(graph),
             scheduler=scheduler or FakeScheduler(),
@@ -119,6 +119,7 @@ class HangingGraph:
 
     def __init__(self) -> None:
         self.started = asyncio.Event()
+        self.resumed: list[tuple[str, bool]] = []
 
     async def _hang(self) -> AsyncIterator[RunEvent]:
         yield RunEvent(type="status", text="node", run_id="run-1")
@@ -129,6 +130,7 @@ class HangingGraph:
         return self._hang()
 
     def resume(self, run_id: str, accepted: bool) -> AsyncIterator[RunEvent]:
+        self.resumed.append((run_id, accepted))
         return self._hang()
 
 
@@ -166,57 +168,34 @@ async def test_ask_sse_report() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ask_hitl_then_resume_yes() -> None:
-    """Resume must run concurrently: httpx ASGITransport buffers the SSE body
-    until the ask ASGI call finishes, so POST-from-inside-aiter_lines deadlocks.
-    """
+async def test_ask_closes_on_hitl_then_resume_streams_report() -> None:
     docker = FakeDocker()
-    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
-    app = _app(runner)
-
-    async def resume_when_waiting() -> None:
-        for _ in range(200):
-            waiting = runner._waiting
-            if waiting:
-                run_id = next(iter(waiting))
-                transport = httpx.ASGITransport(app=app)
-                async with httpx.AsyncClient(
-                    transport=transport, base_url="http://test"
-                ) as client:
-                    r = await client.post(
-                        f"/v1/runs/{run_id}/resume",
-                        json={"decision": True},
-                    )
-                assert r.status_code == 204
-                return
-            await asyncio.sleep(0.01)
-        msg = "run never entered HITL wait"
-        raise AssertionError(msg)
-
-    resume_task = asyncio.create_task(resume_when_waiting())
-    transport = httpx.ASGITransport(app=app)
+    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
+    transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        async with client.stream(
-            "POST", "/v1/ask", json={"question": POSTGRES_QUESTION}
-        ) as resp:
-            assert resp.status_code == 200
-            body = "".join([chunk async for chunk in resp.aiter_text()])
-    await resume_task
-    assert "event: hitl" in body
-    assert "event: report" in body
+        async with asyncio.timeout(5):
+            asked = await client.post("/v1/ask", json={"question": POSTGRES_QUESTION})
+        assert asked.status_code == 200
+        assert "event: hitl" in asked.text
+        assert "event: report" not in asked.text
+        assert docker.restart_calls == []
+
+        last_data = asked.text.strip().rsplit("data: ", 1)[1]
+        run_id = json.loads(last_data)["run_id"]
+        resumed = await client.post(f"/v1/resume/{run_id}", json={"decision": True})
+    assert resumed.status_code == 200
+    assert "event: report" in resumed.text
     assert docker.restart_calls == ["gitea"]
 
 
 @pytest.mark.asyncio
-async def test_resume_unknown_run_returns_404() -> None:
+async def test_old_resume_path_is_gone() -> None:
     app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        r = await client.post(
-            "/v1/runs/missing/resume",
-            json={"decision": False},
-        )
+        r = await client.post("/v1/runs/missing/resume", json={"decision": False})
     assert r.status_code == 404
+    assert r.json() == {"detail": "Not Found"}
 
 
 @pytest.mark.asyncio
@@ -276,37 +255,14 @@ async def test_resume_disconnect_logs_warning() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ask_disconnect_cancels_hitl() -> None:
-    docker = FakeDocker()
-    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
-    app = _app(runner)
-
-    async def do_ask() -> None:
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://test"
-        ) as client:
-            async with client.stream(
-                "POST", "/v1/ask", json={"question": POSTGRES_QUESTION}
-            ) as resp:
-                async for _chunk in resp.aiter_text():
-                    pass
-
-    ask_task = asyncio.create_task(do_ask())
-    for _ in range(200):
-        if runner._waiting:
-            break
-        await asyncio.sleep(0.01)
-    assert runner._waiting, "expected HITL wait before cancel"
-    ask_task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await ask_task
-    for _ in range(200):
-        if not runner._waiting:
-            break
-        await asyncio.sleep(0.01)
-    assert not runner._waiting
-    assert docker.restart_calls == []
+async def test_ask_disconnect_logs_warning_without_resume() -> None:
+    graph = HangingGraph()
+    logger = RecordingLogger()
+    await _post_and_disconnect(
+        _app(graph, logger=logger), graph, "/v1/ask", {"question": "ping"}
+    )
+    assert "ask cancelled by client question='ping' run_id=run-1" in logger.lines
+    assert graph.resumed == []
 
 
 @pytest.mark.asyncio

@@ -1,8 +1,10 @@
 import asyncio
 import readline  # noqa: F401  # side-effect: hook GNU readline into input()
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from functools import partial
 
 from heimdall.application.exceptions import HttpError, IngestError
+from heimdall.application.models import RunEvent
 from heimdall.domain.models import Action
 
 from .client import AgentClient
@@ -73,27 +75,48 @@ async def run_repl(
                 output_fn(f"{INGESTED}: {count}")
             continue
 
-        async def ask(current: str = question) -> None:
-            async for event in client.ask(current):
-                if event.type == "status":
-                    if event.text:
-                        output_fn(event.text)
-                elif event.type == "hitl":
-                    if event.action is not None:
-                        for line in _format_action(event.action):
-                            output_fn(line)
-                    decision = _decision_from_answer(
-                        await asyncio.to_thread(confirm_fn)
-                    )
-                    if event.run_id is None:
-                        output_fn("missing run_id for hitl")
-                        continue
-                    await client.resume(event.run_id, decision)
-                elif event.type in {"report", "error", "busy"}:
-                    if event.text:
-                        output_fn(event.text)
+        await _guard(
+            partial(_ask, client, question, confirm_fn, output_fn),
+            output_fn,
+            ASK_FAILED,
+        )
 
-        await _guard(ask, output_fn, ASK_FAILED)
+
+async def _ask(
+    client: AgentClient,
+    question: str,
+    confirm_fn: InputFn,
+    output_fn: Callable[[str], None],
+) -> None:
+    events = client.ask(question)
+    while True:
+        hitl = await _print_events(events, output_fn)
+        if hitl is None:
+            return
+        if hitl.run_id is None:
+            output_fn("missing run_id for hitl")
+            return
+        answer = await asyncio.to_thread(confirm_fn)
+        if answer is None:
+            return
+        events = client.resume(hitl.run_id, _decision_from_answer(answer))
+
+
+async def _print_events(
+    events: AsyncIterator[RunEvent],
+    output_fn: Callable[[str], None],
+) -> RunEvent | None:
+    """Print one SSE stream to its end; return the hitl event if it stopped there."""
+    hitl: RunEvent | None = None
+    async for event in events:
+        if event.type == "hitl":
+            hitl = event
+            if event.action is not None:
+                for line in _format_action(event.action):
+                    output_fn(line)
+        elif event.text:
+            output_fn(event.text)
+    return hitl
 
 
 async def _guard(
@@ -117,5 +140,5 @@ def _format_action(action: Action) -> list[str]:
     ]
 
 
-def _decision_from_answer(answer: str | None) -> bool:
-    return answer is not None and answer.strip().lower() in POSITIVE_ANSWERS
+def _decision_from_answer(answer: str) -> bool:
+    return answer.strip().lower() in POSITIVE_ANSWERS

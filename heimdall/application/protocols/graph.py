@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from typing import Literal, Protocol
+from typing import Protocol
 
 from ..models import RunEvent
 
@@ -15,9 +15,3 @@ class Graph(Protocol):
         run_id: str,
         accepted: bool,
     ) -> AsyncIterator[RunEvent]: ...
-
-    async def decide(
-        self,
-        run_id: str,
-        accepted: bool,
-    ) -> Literal["unknown", "not_waiting", "ok"]: ...

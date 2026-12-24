@@ -2,13 +2,13 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
 
 from heimdall.application.exceptions import RunNotWaiting, UnknownRun
 from heimdall.application.models import RunEvent, TaskResult
 
-from .deps import DecideDep, InvestigateDep, LoggerDep, ResumeDep, SchedulerDep
+from .deps import InvestigateDep, LoggerDep, ResumeDep, SchedulerDep
 from .models import AskBody, ResumeBody
 
 router = APIRouter()
@@ -76,7 +76,6 @@ async def ingest_status(
 async def ask(
     body: AskBody,
     investigate: InvestigateDep,
-    decide: DecideDep,
     logger: LoggerDep,
 ) -> StreamingResponse:
 
@@ -93,8 +92,6 @@ async def ask(
                 body.question,
                 run_id,
             )
-            if run_id is not None:
-                await decide(run_id, False)
             raise
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
@@ -128,21 +125,3 @@ async def resume(
             raise
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
-
-
-@router.post("/v1/runs/{run_id}/resume", status_code=204)
-async def resume_run(
-    run_id: str,
-    body: ResumeBody,
-    decide: DecideDep,
-    logger: LoggerDep,
-) -> Response:
-    result = await decide(run_id, body.decision)
-    if result == "unknown":
-        logger.warning("resume unknown run_id={}", run_id)
-        raise HTTPException(status_code=404, detail="unknown run")
-    if result == "not_waiting":
-        logger.warning("resume not_waiting run_id={}", run_id)
-        raise HTTPException(status_code=409, detail="not waiting")
-    logger.debug("resume ok run_id={} decision={}", run_id, body.decision)
-    return Response(status_code=204)
