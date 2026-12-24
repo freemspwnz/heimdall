@@ -10,6 +10,12 @@ class Graph(Protocol):
         question: str,
     ) -> AsyncIterator[RunEvent]: ...
 
+    def resume(
+        self,
+        run_id: str,
+        accepted: bool,
+    ) -> AsyncIterator[RunEvent]: ...
+
     async def decide(
         self,
         run_id: str,

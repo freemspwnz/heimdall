@@ -1,14 +1,21 @@
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Any
 
 import pytest
+from heimdall.application.exceptions import RunNotWaiting, UnknownRun
 from heimdall.application.models import RunEvent
 from heimdall.domain.models import Action
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
+from heimdall.infrastructure.agent.graph.runner import BROKEN_PROPOSAL
+from heimdall.infrastructure.agent.graph.state import GraphState
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 from tests.graph_factory import build_test_graph
 from tests.support import (
     FakeDocker,
@@ -64,6 +71,14 @@ async def _next_hitl(gen: AsyncIterator[RunEvent]) -> RunEvent:
             return event
     msg = "expected hitl event"
     raise AssertionError(msg)
+
+
+async def _interrupted_run(runner: LangGraphRunner) -> str:
+    """Drive a run to its HITL interrupt, drop the generator, return run_id."""
+    async with aclosing(runner.start(POSTGRES_QUESTION)) as gen:
+        hitl = await _next_hitl(gen)
+    assert hitl.run_id is not None
+    return hitl.run_id
 
 
 @pytest.mark.asyncio
@@ -170,3 +185,123 @@ async def test_runner_logs_decide_unknown() -> None:
     result = await runner.decide("missing", True)
     assert result == "unknown"
     assert any("decide unknown" in line for line in logger.lines)
+
+
+@pytest.mark.asyncio
+async def test_resume_unknown_run_raises() -> None:
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
+    # Twice: a rejected resume must not keep the run claimed.
+    for _ in range(2):
+        with pytest.raises(UnknownRun):
+            await anext(runner.resume("missing", True))
+
+
+@pytest.mark.asyncio
+async def test_resume_finished_run_raises() -> None:
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
+    events = [e async for e in runner.start("ping")]
+    run_id = events[-1].run_id
+    assert run_id is not None
+    with pytest.raises(RunNotWaiting):
+        await anext(runner.resume(run_id, True))
+
+
+@pytest.mark.asyncio
+async def test_resume_no_reports_without_restart() -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    run_id = await _interrupted_run(runner)
+
+    events = [e async for e in runner.resume(run_id, False)]
+
+    assert [e.type for e in events] == ["status", "report"]
+    assert events[0].text == "confirm"
+    assert "Команду не применял." in events[-1].text
+    assert {e.run_id for e in events} == {run_id}
+    assert docker.restart_calls == []
+    with pytest.raises(RunNotWaiting):
+        await anext(runner.resume(run_id, True))
+    assert docker.restart_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resume_yes_restarts_from_checkpoint_in_new_runner() -> None:
+    """A second runner shares only the checkpointer with the first one."""
+    docker = FakeDocker()
+    graph = await graph_with_restart(docker)
+    run_id = await _interrupted_run(LangGraphRunner(graph, SilentLogger()))
+
+    other = LangGraphRunner(graph, SilentLogger())
+    events = [e async for e in other.resume(run_id, True)]
+
+    statuses = [e.text for e in events if e.type == "status"]
+    assert statuses == ["confirm", "execute", "verify"]
+    assert events[-1].type == "report"
+    assert "Стало: healthy." in events[-1].text
+    assert docker.restart_calls == ["gitea"]
+
+
+@pytest.mark.asyncio
+async def test_parallel_resume_restarts_once() -> None:
+    """Both calls start before either saves a checkpoint; only one may run."""
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    run_id = await _interrupted_run(runner)
+
+    async def resume() -> list[RunEvent]:
+        return [e async for e in runner.resume(run_id, True)]
+
+    first, second = await asyncio.gather(resume(), resume(), return_exceptions=True)
+
+    results = (first, second)
+    successes = [result for result in results if isinstance(result, list)]
+    failures = [result for result in results if isinstance(result, RunNotWaiting)]
+    assert len(successes) == 1
+    assert len(failures) == 1
+    assert successes[0][-1].type == "report"
+    assert docker.restart_calls == ["gitea"]
+
+
+@pytest.mark.asyncio
+async def test_resume_graph_failure_yields_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    run_id = await _interrupted_run(runner)
+
+    async def broken_restart(container: str) -> None:
+        raise RuntimeError("docker socket is gone")
+
+    monkeypatch.setattr(docker, "restart", broken_restart)
+    events = [e async for e in runner.resume(run_id, True)]
+
+    assert events[-1].type == "error"
+    assert events[-1].text == "docker socket is gone"
+    assert events[-1].run_id == run_id
+
+
+@pytest.mark.asyncio
+async def test_interrupt_without_action_yields_error() -> None:
+    async def confirm(state: GraphState) -> dict[str, object]:
+        interrupt({"proposed_action": None})
+        return {}
+
+    graph = StateGraph(GraphState)
+    graph.add_node("confirm", confirm)
+    graph.add_edge(START, "confirm")
+    graph.add_edge("confirm", END)
+    runner = LangGraphRunner(graph.compile(MemorySaver()), SilentLogger())
+
+    events = [e async for e in runner.start("ping")]
+
+    assert [(e.type, e.text) for e in events] == [("error", BROKEN_PROPOSAL)]
+
+
+@pytest.mark.asyncio
+async def test_runner_logs_resume() -> None:
+    logger = RecordingLogger()
+    runner = LangGraphRunner(await graph_with_restart(FakeDocker()), logger)
+    run_id = await _interrupted_run(runner)
+    _ = [e async for e in runner.resume(run_id, False)]
+    assert f"ask resume run_id={run_id} accepted=False" in logger.lines

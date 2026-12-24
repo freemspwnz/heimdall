@@ -16,3 +16,11 @@ class KnowledgeUnavailable(Exception):
 
 class HttpError(Exception):
     pass
+
+
+class UnknownRun(Exception):
+    pass
+
+
+class RunNotWaiting(Exception):
+    pass
