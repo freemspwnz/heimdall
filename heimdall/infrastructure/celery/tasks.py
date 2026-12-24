@@ -10,7 +10,7 @@ from ..agent.embedders import build_embeddings
 from ..agent.splitters import MarkdownSplitter
 from ..agent.stores import open_pgvectorstore
 from ..aiohttp import AiohttpClient, build_tcp_session
-from ..logger import get_logger
+from ..loguru import get_logger
 from ..settings import Settings
 from .app import app
 

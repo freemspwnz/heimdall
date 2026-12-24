@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 from .infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from .infrastructure.container import Container
-from .infrastructure.logger import get_logger
+from .infrastructure.loguru import get_logger
 from .infrastructure.settings import Settings
 from .presentation.api import FastAPIDeps, create_app
 from .presentation.cli import AgentClient, run_repl

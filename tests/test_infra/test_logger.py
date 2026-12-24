@@ -3,7 +3,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from heimdall.infrastructure.logger import get_logger
+from heimdall.infrastructure.loguru import get_logger
 from heimdall.infrastructure.settings import Settings
 
 
@@ -50,7 +50,7 @@ def test_loguru_and_get_logger_stay_inside_the_composition_root() -> None:
         root / "entrypoints.py",
         root / "infrastructure" / "celery" / "tasks.py",
     }
-    logger_pkg = root / "infrastructure" / "logger"
+    logger_pkg = root / "infrastructure" / "loguru"
     for path in root.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         if path == logger_pkg or logger_pkg in path.parents:
