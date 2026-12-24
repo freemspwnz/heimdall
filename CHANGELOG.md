@@ -6,6 +6,8 @@
 
 - uv dependency group `embeddings` renamed to `transformers` (use `uv sync --group transformers`)
 - Docker image build target and tags `embeddings` renamed to `full` (`HEIMDALL_IMAGE_TARGET=full`, `ghcr.io/...:full`)
+- HITL resume moved to `POST /v1/resume/{run_id}` (was `/v1/runs/{run_id}/resume`) and answers with an SSE stream of the rest of the run instead of `204`
+- `POST /v1/ask` closes the stream at `hitl`; `report` for that run comes from the resume response
 
 ### Added
 
@@ -22,6 +24,7 @@
 - `## Checks` runs only when every loaded chunk belongs to a selected runbook; the splitter keeps the section in one chunk
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
 - Ingest splits markdown on `#`, `##`, and `###`; chunk metadata keeps `h1`/`h2`/`h3`, and a new `#` heading closes the previous section
+- HITL continues from the LangGraph checkpoint instead of a waiting coroutine; leaving the confirm prompt no longer sends a decline
 
 ### Fixed
 

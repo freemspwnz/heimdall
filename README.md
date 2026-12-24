@@ -143,6 +143,10 @@ Tag format: `vX.Y.Z-slim` / `vX.Y.Z-full`, plus floating `:slim`, `:full`, and `
 
 If Heimdall proposes a restart, it prints `docker restart <name>` with reason and risk, then waits. Type `y` or `yes` to apply; anything else skips. Never restarted: `postgres`, `redis`, `traefik`, `3x-ui`, `adguardhome`. A proposal also requires this turn's `docker inspect` to show that container as down.
 
+Over HTTP this is two calls. `POST /v1/ask` streams events and closes at the `hitl` event. After you answer, the client sends `{"decision": true|false}` to `POST /v1/resume/{run_id}` and reads the rest of the run, up to `report` or `error`, from that response. An unknown run returns `404`; a run that is not waiting for an answer, or is already being resumed, returns `409`.
+
+If you leave the prompt with Ctrl+D, nothing is applied: the run stays interrupted in the checkpoint file, and the REPL does not offer it again.
+
 ## Tests
 
 Unit tests and offline agent evals use fakes — no live GigaChat, Loki, Docker, or Postgres in default pytest. PR / `main` run lint, mypy, and pytest; images build on version tags.
