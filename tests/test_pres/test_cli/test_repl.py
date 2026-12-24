@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 import uvicorn
 from heimdall.application.models import TaskResult
-from heimdall.application.use_cases import Decide, Investigate
+from heimdall.application.use_cases import Decide, Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -79,6 +79,7 @@ def _app(
         deps=FastAPIDeps(
             decide=Decide(graph),
             investigate=Investigate(graph),
+            resume=Resume(graph),
             scheduler=scheduler or FakeScheduler(),
             logger=SilentLogger(),
         )

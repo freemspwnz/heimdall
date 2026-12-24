@@ -13,7 +13,7 @@ from heimdall.application.protocols import (
     Scheduler,
     VectorStore,
 )
-from heimdall.application.use_cases import Decide, Ingest, Investigate
+from heimdall.application.use_cases import Decide, Ingest, Investigate, Resume
 
 from .agent import build_graph
 from .agent.embedders import build_embeddings
@@ -79,6 +79,10 @@ class Container:
     @cached_property
     def investigate_uc(self) -> Investigate:
         return Investigate(self._graph)
+
+    @cached_property
+    def resume_uc(self) -> Resume:
+        return Resume(self._graph)
 
     @cached_property
     def scheduler(self) -> Scheduler:

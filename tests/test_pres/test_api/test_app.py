@@ -1,10 +1,12 @@
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Any
 
 import httpx
 import pytest
-from heimdall.application.models import TaskResult
-from heimdall.application.use_cases import Decide, Investigate
+from heimdall.application.models import RunEvent, TaskResult
+from heimdall.application.use_cases import Decide, Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
@@ -71,7 +73,7 @@ async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
 
 
 def _app(
-    graph: LangGraphRunner,
+    graph: Any,
     *,
     scheduler: FakeScheduler | None = None,
     logger: SilentLogger | RecordingLogger | None = None,
@@ -80,6 +82,7 @@ def _app(
         deps=FastAPIDeps(
             decide=Decide(graph),
             investigate=Investigate(graph),
+            resume=Resume(graph),
             scheduler=scheduler or FakeScheduler(),
             logger=logger or SilentLogger(),
         )
@@ -100,6 +103,45 @@ async def graph_without_proposal() -> Any:
 
 async def graph_with_restart(docker: FakeDocker) -> Any:
     return await _build(postgres_chat(), docker=docker)
+
+
+async def _interrupted_run(runner: LangGraphRunner) -> str:
+    async with aclosing(runner.start(POSTGRES_QUESTION)) as events:
+        async for event in events:
+            if event.type == "hitl":
+                assert event.run_id is not None
+                return event.run_id
+    raise AssertionError("run never reached HITL")
+
+
+class HangingGraph:
+    """Graph that emits one status and then never finishes."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+
+    async def _hang(self) -> AsyncIterator[RunEvent]:
+        yield RunEvent(type="status", text="node", run_id="run-1")
+        self.started.set()
+        await asyncio.Event().wait()
+
+    def start(self, question: str) -> AsyncIterator[RunEvent]:
+        return self._hang()
+
+    def resume(self, run_id: str, accepted: bool) -> AsyncIterator[RunEvent]:
+        return self._hang()
+
+
+async def _post_and_disconnect(
+    app: Any, graph: HangingGraph, url: str, payload: dict[str, object]
+) -> None:
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        request = asyncio.create_task(client.post(url, json=payload))
+        await asyncio.wait_for(graph.started.wait(), timeout=5)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
 
 
 @pytest.mark.asyncio
@@ -175,6 +217,62 @@ async def test_resume_unknown_run_returns_404() -> None:
             json={"decision": False},
         )
     assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_resume_streams_report_then_rejects_repeat() -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    run_id = await _interrupted_run(runner)
+    transport = ASGITransport(app=_app(runner))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.post(f"/v1/resume/{run_id}", json={"decision": True})
+        second = await client.post(f"/v1/resume/{run_id}", json={"decision": True})
+    assert first.status_code == 200
+    assert first.headers["content-type"].startswith("text/event-stream")
+    assert "event: status" in first.text
+    assert "event: report" in first.text
+    assert "event: hitl" not in first.text
+    assert second.status_code == 409
+    assert second.json() == {"detail": "not waiting"}
+    assert docker.restart_calls == ["gitea"]
+
+
+@pytest.mark.asyncio
+async def test_parallel_resume_returns_409_and_restarts_once() -> None:
+    docker = FakeDocker()
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    run_id = await _interrupted_run(runner)
+    transport = ASGITransport(app=_app(runner))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        responses = await asyncio.gather(
+            *(
+                client.post(f"/v1/resume/{run_id}", json={"decision": True})
+                for _ in range(3)
+            )
+        )
+    assert sorted(r.status_code for r in responses) == [200, 409, 409]
+    assert docker.restart_calls == ["gitea"]
+
+
+@pytest.mark.asyncio
+async def test_resume_stream_unknown_run_returns_404() -> None:
+    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.post("/v1/resume/missing", json={"decision": False})
+    assert r.status_code == 404
+    assert r.json() == {"detail": "unknown run"}
+
+
+@pytest.mark.asyncio
+async def test_resume_disconnect_logs_warning() -> None:
+    graph = HangingGraph()
+    logger = RecordingLogger()
+    await _post_and_disconnect(
+        _app(graph, logger=logger), graph, "/v1/resume/run-1", {"decision": True}
+    )
+    assert "resume cancelled by client run_id=run-1" in logger.lines
 
 
 @pytest.mark.asyncio

@@ -5,9 +5,10 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from fastapi.responses import StreamingResponse
 
+from heimdall.application.exceptions import RunNotWaiting, UnknownRun
 from heimdall.application.models import RunEvent, TaskResult
 
-from .deps import DecideDep, InvestigateDep, LoggerDep, SchedulerDep
+from .deps import DecideDep, InvestigateDep, LoggerDep, ResumeDep, SchedulerDep
 from .models import AskBody, ResumeBody
 
 router = APIRouter()
@@ -94,6 +95,36 @@ async def ask(
             )
             if run_id is not None:
                 await decide(run_id, False)
+            raise
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/v1/resume/{run_id}")
+async def resume(
+    run_id: str,
+    body: ResumeBody,
+    resume_run: ResumeDep,
+    logger: LoggerDep,
+) -> StreamingResponse:
+    events = resume_run(run_id, body.decision)
+    try:
+        # The status code is fixed once the stream opens, so take one event first.
+        first = await anext(events)
+    except UnknownRun as exc:
+        logger.warning("resume unknown run_id={}", run_id)
+        raise HTTPException(status_code=404, detail="unknown run") from exc
+    except RunNotWaiting as exc:
+        logger.warning("resume not_waiting run_id={}", run_id)
+        raise HTTPException(status_code=409, detail="not waiting") from exc
+
+    async def event_stream() -> AsyncIterator[bytes]:
+        try:
+            yield _sse(first)
+            async for event in events:
+                yield _sse(event)
+        except asyncio.CancelledError:
+            logger.warning("resume cancelled by client run_id={}", run_id)
             raise
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

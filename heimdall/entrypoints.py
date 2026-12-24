@@ -23,6 +23,7 @@ async def serve() -> int:
         app_deps = FastAPIDeps(
             decide=c.decide_uc,
             investigate=c.investigate_uc,
+            resume=c.resume_uc,
             scheduler=c.scheduler,
             logger=c.logger,
         )
