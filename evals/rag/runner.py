@@ -20,7 +20,7 @@ from heimdall.infrastructure.agent.splitters import MarkdownSplitter
 from heimdall.infrastructure.agent.stores import open_pgvectorstore
 from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
 from heimdall.infrastructure.constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
-from heimdall.infrastructure.settings import Settings
+from heimdall.infrastructure.settings import WorkerSettings
 from tests.support import SilentLogger
 
 from evals.model.metrics import format_summary, summarize
@@ -43,7 +43,7 @@ class RagEvalsRunner:
 
     async def run(self) -> MetricsSummary:
         load_dotenv(override=True)
-        settings = Settings()  # type: ignore[call-arg]
+        settings = WorkerSettings()
         logger = SilentLogger()
         knowledge_dir = Path(settings.knowledge_dir)
         if not knowledge_dir.is_absolute():

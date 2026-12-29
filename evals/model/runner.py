@@ -8,7 +8,7 @@ from typing import Any, Literal
 import yaml
 from dotenv import load_dotenv
 from heimdall.infrastructure.agent.llms import FakeChatModel, build_gigachat
-from heimdall.infrastructure.settings import Settings
+from heimdall.infrastructure.settings import WorkerSettings
 from langchain_core.language_models import BaseChatModel
 from langgraph.types import Command
 from tests.support import SilentLogger
@@ -36,7 +36,9 @@ class EvalsRunner:
         else:
             cases_dir = self.LIVE_CASES
             load_dotenv(override=True)
-            chat = build_gigachat(Settings(), asyncio.Semaphore(1), SilentLogger())
+            chat = build_gigachat(
+                WorkerSettings(), asyncio.Semaphore(1), SilentLogger()
+            )
 
         for path in sorted(cases_dir.glob("*.yaml")):
             case = yaml.safe_load(path.read_text(encoding="utf-8"))

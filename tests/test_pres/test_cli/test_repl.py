@@ -9,12 +9,11 @@ from typing import Any
 import pytest
 import uvicorn
 from heimdall.application.models import TaskResult
-from heimdall.application.use_cases import Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
 from heimdall.infrastructure.agent.llms import FakeChatModel
 from heimdall.infrastructure.aiohttp import AiohttpClient, build_tcp_session
-from heimdall.presentation.api import FastAPIDeps, create_app
+from heimdall.presentation.api import create_app, relay
 from heimdall.presentation.cli import AgentClient
 from heimdall.presentation.cli.repl import (
     AGENT_UNAVAILABLE,
@@ -36,26 +35,20 @@ from tests.support import (
     postgres_chat,
     propose_turn,
 )
+from tests.task_runtime import FakeScheduler, graph_scheduler
 
 POSTGRES_QUESTION = "Что с postgres?"
+
+
+@pytest.fixture(autouse=True)
+def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(relay, "POLL_INTERVAL_SECONDS", 0.01)
 
 
 @asynccontextmanager
 async def _http() -> AsyncIterator[AiohttpClient]:
     async with build_tcp_session(force_close=True) as session:
         yield AiohttpClient(session, SilentLogger())
-
-
-class FakeScheduler:
-    def __init__(self, task_id: str = "test-task-id", count: int = 1) -> None:
-        self.task_id = task_id
-        self.count = count
-
-    def enqueue_ingest(self) -> str:
-        return self.task_id
-
-    def get_ingest_status(self, task_id: str) -> TaskResult:
-        return TaskResult(task_id, "success", count=self.count)
 
 
 async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
@@ -70,19 +63,14 @@ async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
     )
 
 
-def _app(
-    graph: LangGraphRunner,
-    *,
-    scheduler: FakeScheduler | None = None,
-) -> Any:
-    return create_app(
-        deps=FastAPIDeps(
-            investigate=Investigate(graph),
-            resume=Resume(graph),
-            scheduler=scheduler or FakeScheduler(),
-            logger=SilentLogger(),
-        )
-    )
+@asynccontextmanager
+async def _app(graph: LangGraphRunner) -> AsyncIterator[Any]:
+    async with graph_scheduler(graph) as scheduler:
+        yield create_app(scheduler=scheduler, logger=SilentLogger())
+
+
+def _app_on(scheduler: FakeScheduler) -> Any:
+    return create_app(scheduler=scheduler, logger=SilentLogger())
 
 
 async def graph_without_proposal() -> Any:
@@ -133,13 +121,14 @@ def serve_app() -> Callable[[Any], AsyncIterator[str]]:
 async def test_client_ask_parses_report(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
-    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            client = AgentClient(base_url, http)
-            events = [e async for e in client.ask("ping")]
-        assert any(e.type == "report" and e.text for e in events)
-        return
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                client = AgentClient(base_url, http)
+                events = [e async for e in client.ask("ping")]
+            assert any(e.type == "report" and e.text for e in events)
+            return
 
 
 @pytest.mark.asyncio
@@ -147,15 +136,16 @@ async def test_two_asks_reuse_same_session(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     """Regression: keep-alive after SSE used to break the second ask."""
-    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            client = AgentClient(base_url, http)
-            first = [e async for e in client.ask("ping")]
-            second = [e async for e in client.ask("pong")]
-        assert any(e.type == "report" for e in first)
-        assert any(e.type == "report" for e in second)
-        return
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                client = AgentClient(base_url, http)
+                first = [e async for e in client.ask("ping")]
+                second = [e async for e in client.ask("pong")]
+            assert any(e.type == "report" for e in first)
+            assert any(e.type == "report" for e in second)
+            return
 
 
 @pytest.mark.asyncio
@@ -163,21 +153,22 @@ async def test_client_ask_and_resume_hitl(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            client = AgentClient(base_url, http)
-            async with asyncio.timeout(5):
-                asked = [e async for e in client.ask(POSTGRES_QUESTION)]
-            hitl = asked[-1]
-            assert hitl.type == "hitl"
-            assert hitl.run_id is not None
-            assert hitl.action is not None
-            resumed = [e async for e in client.resume(hitl.run_id, True)]
-        assert not any(e.type == "report" for e in asked)
-        assert resumed[-1].type == "report"
-        assert docker.restart_calls == ["gitea"]
-        return
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                client = AgentClient(base_url, http)
+                async with asyncio.timeout(5):
+                    asked = [e async for e in client.ask(POSTGRES_QUESTION)]
+                hitl = asked[-1]
+                assert hitl.type == "hitl"
+                assert hitl.run_id is not None
+                assert hitl.action is not None
+                resumed = [e async for e in client.resume(hitl.run_id, True)]
+            assert not any(e.type == "report" for e in asked)
+            assert resumed[-1].type == "report"
+            assert docker.restart_calls == ["gitea"]
+            return
 
 
 def test_repl_module_loads_readline() -> None:
@@ -193,27 +184,28 @@ async def test_repl_confirms_hitl(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirms: Iterator[str] = iter(["y"])
     outputs: list[str] = []
 
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                confirm_fn=lambda: next(confirms),
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        assert docker.restart_calls == ["gitea"]
-        joined = "\n".join(outputs)
-        assert "Стало: healthy." in joined
-        assert "gitea" in joined.lower()
-        assert "heimdall>" not in joined
-        assert "Выполнить?" not in joined
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    confirm_fn=lambda: next(confirms),
+                    output_fn=outputs.append,
+                )
+            assert code == 0
+            assert docker.restart_calls == ["gitea"]
+            joined = "\n".join(outputs)
+            assert "Стало: healthy." in joined
+            assert "gitea" in joined.lower()
+            assert "heimdall>" not in joined
+            assert "Выполнить?" not in joined
+            return
 
 
 @pytest.mark.asyncio
@@ -221,26 +213,27 @@ async def test_repl_cyrillic_yes_does_not_restart(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirms: Iterator[str] = iter(["да"])
     outputs: list[str] = []
 
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                confirm_fn=lambda: next(confirms),
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        assert docker.restart_calls == []
-        joined = "\n".join(outputs)
-        assert "gitea" in joined.lower()
-        assert "Команду не применял." in joined
-        assert "Стало: healthy." not in joined
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    confirm_fn=lambda: next(confirms),
+                    output_fn=outputs.append,
+                )
+            assert code == 0
+            assert docker.restart_calls == []
+            joined = "\n".join(outputs)
+            assert "gitea" in joined.lower()
+            assert "Команду не применял." in joined
+            assert "Стало: healthy." not in joined
+            return
 
 
 @pytest.mark.asyncio
@@ -259,20 +252,21 @@ async def test_repl_eof_on_confirm_leaves_run_interrupted(
 
     monkeypatch.setattr(AgentClient, "resume", record_resume)
 
-    async for base_url in serve_app(_app(runner)):
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                confirm_fn=lambda: None,
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        assert "Команда: docker restart gitea" in outputs
-        assert not any(ASK_FAILED in line for line in outputs)
-        assert resumed == []
-        assert docker.restart_calls == []
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    confirm_fn=lambda: None,
+                    output_fn=outputs.append,
+                )
+            assert code == 0
+            assert "Команда: docker restart gitea" in outputs
+            assert not any(ASK_FAILED in line for line in outputs)
+            assert resumed == []
+            assert docker.restart_calls == []
+            return
 
 
 @pytest.mark.asyncio
@@ -294,7 +288,7 @@ async def test_repl_confirm_does_not_block_event_loop(
 ) -> None:
     """HITL confirm must not freeze asyncio (lab: second ask → ClientConnectorError)."""
     docker = FakeDocker()
-    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "exit"])
     confirm_entered = threading.Event()
     confirm_done = threading.Event()
@@ -311,19 +305,20 @@ async def test_repl_confirm_does_not_block_event_loop(
         await asyncio.sleep(0.05)
         progress_during_confirm.append(not confirm_done.is_set())
 
-    async for base_url in serve_app(app):
-        watch = asyncio.create_task(watchdog())
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                confirm_fn=confirm_fn,
-                output_fn=lambda _t: None,
-            )
-        await watch
-        assert code == 0
-        assert progress_during_confirm == [True]
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            watch = asyncio.create_task(watchdog())
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    confirm_fn=confirm_fn,
+                    output_fn=lambda _t: None,
+                )
+            await watch
+            assert code == 0
+            assert progress_during_confirm == [True]
+            return
 
 
 @pytest.mark.asyncio
@@ -331,25 +326,26 @@ async def test_repl_hitl_then_second_ask(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     docker = FakeDocker()
-    app = _app(LangGraphRunner(await graph_with_restart(docker), SilentLogger()))
+    runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
     answers: Iterator[str] = iter([POSTGRES_QUESTION, "ping", "exit"])
     confirms: Iterator[str] = iter(["n", "n"])
     outputs: list[str] = []
 
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                confirm_fn=lambda: next(confirms),
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        assert docker.restart_calls == []
-        # two full runs should each emit a final report line
-        assert sum(1 for line in outputs if "Стало: healthy." in line) == 0
-        assert any("gitea" in line.lower() for line in outputs)
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    confirm_fn=lambda: next(confirms),
+                    output_fn=outputs.append,
+                )
+            assert code == 0
+            assert docker.restart_calls == []
+            # two full runs should each emit a final report line
+            assert sum(1 for line in outputs if "Стало: healthy." in line) == 0
+            assert any("gitea" in line.lower() for line in outputs)
+            return
 
 
 @pytest.mark.asyncio
@@ -357,7 +353,7 @@ async def test_repl_connector_error_after_start_continues(
     serve_app: Callable[[Any], AsyncIterator[str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    app = _app(LangGraphRunner(await graph_without_proposal(), SilentLogger()))
+    runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
     outputs: list[str] = []
     answers: Iterator[str] = iter(["ping", "pong", "exit"])
     call_count = {"n": 0}
@@ -375,28 +371,28 @@ async def test_repl_connector_error_after_start_continues(
 
     monkeypatch.setattr(cli_mod.AgentClient, "ask", flaky_ask)
 
-    async for base_url in serve_app(app):
-        async with _http() as http:
-            code = await run_repl(
-                AgentClient(base_url, http),
-                input_fn=lambda: next(answers),
-                output_fn=outputs.append,
-            )
-        assert code == 0
-        joined = "\n".join(outputs)
-        assert AGENT_UNAVAILABLE not in joined
-        assert ASK_FAILED in joined
-        assert "HttpError" in joined
-        return
+    async with _app(runner) as app:
+        async for base_url in serve_app(app):
+            async with _http() as http:
+                code = await run_repl(
+                    AgentClient(base_url, http),
+                    input_fn=lambda: next(answers),
+                    output_fn=outputs.append,
+                )
+            assert code == 0
+            joined = "\n".join(outputs)
+            assert AGENT_UNAVAILABLE not in joined
+            assert ASK_FAILED in joined
+            assert "HttpError" in joined
+            return
 
 
 @pytest.mark.asyncio
 async def test_repl_ingest_prints_queued_task_id(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
-    app = _app(
-        LangGraphRunner(await graph_without_proposal(), SilentLogger()),
-        scheduler=FakeScheduler(task_id="queued-42", count=7),
+    app = _app_on(
+        FakeScheduler(ingest=TaskResult(task_id="queued-42", status="success", count=7))
     )
     answers: Iterator[str] = iter(["ingest", "exit"])
     outputs: list[str] = []

@@ -4,21 +4,21 @@ from uuid import uuid4
 import pytest
 from heimdall.infrastructure.agent.llms import build_gigachat
 from heimdall.infrastructure.agent.llms.callback import ModelLogHandler
-from heimdall.infrastructure.settings import Settings
+from heimdall.infrastructure.settings import WorkerSettings
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 from langchain_gigachat import GigaChat
 from tests.support import RecordingLogger
 
 
-def _settings(**overrides: object) -> Settings:
+def _settings(**overrides: object) -> WorkerSettings:
     values: dict[str, object] = {
         "gigachat_credentials": "dGVzdA==",
         "postgres_dsn": "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall",
         "_env_file": None,
     }
     values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
+    return WorkerSettings(**values)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

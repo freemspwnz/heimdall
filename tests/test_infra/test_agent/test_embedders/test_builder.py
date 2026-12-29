@@ -6,18 +6,18 @@ from heimdall.infrastructure.agent.embedders.builder import build_embeddings
 from heimdall.infrastructure.agent.embedders.gigachat import GigaChatEmbedder
 from heimdall.infrastructure.agent.embedders.llamacpp import LlamaCppEmbeddings
 from heimdall.infrastructure.agent.embedders.local import LocalEmbedder
-from heimdall.infrastructure.settings import Settings
+from heimdall.infrastructure.settings import WorkerSettings
 from tests.support import SilentLogger
 
 
-def _settings(**overrides: object) -> Settings:
+def _settings(**overrides: object) -> WorkerSettings:
     values: dict[str, object] = {
         "gigachat_credentials": "dGVzdA==",
         "postgres_dsn": "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall",
         "_env_file": None,
     }
     values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
+    return WorkerSettings(**values)  # type: ignore[arg-type]
 
 
 def test_build_embeddings_local_gets_e5_prefixes() -> None:

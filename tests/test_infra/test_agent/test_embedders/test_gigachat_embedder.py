@@ -5,19 +5,19 @@ import pytest
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.infrastructure.agent.embedders import GigaChatEmbedder
 from heimdall.infrastructure.agent.embedders.gigachat import build_giga_embedder
-from heimdall.infrastructure.settings import Settings
+from heimdall.infrastructure.settings import WorkerSettings
 from langchain_gigachat import GigaChatEmbeddings
 from tests.support import SilentLogger
 
 
-def _settings(**overrides: object) -> Settings:
+def _settings(**overrides: object) -> WorkerSettings:
     values: dict[str, object] = {
         "gigachat_credentials": "dGVzdA==",
         "postgres_dsn": "postgresql://heimdall:heimdall@127.0.0.1:5432/heimdall",
         "_env_file": None,
     }
     values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
+    return WorkerSettings(**values)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio
