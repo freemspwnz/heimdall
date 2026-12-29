@@ -2,13 +2,11 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator, Callable
-from typing import cast
 from urllib.parse import urljoin
 
 from heimdall.application.exceptions import IngestError
-from heimdall.application.models import RunEvent, RunEventType
+from heimdall.application.models import RunEvent
 from heimdall.application.protocols import HttpClient, HttpResponse
-from heimdall.domain.models import Action
 from heimdall.infrastructure.aiohttp import build_timeout
 
 # SSE ask and resume can run for minutes (GigaChat + tools)
@@ -124,32 +122,10 @@ class AgentClient:
 
     @staticmethod
     def _parse_sse_block(block: str) -> RunEvent | None:
-        event_type: str | None = None
-        data_lines: list[str] = []
         for line in block.splitlines():
-            if line.startswith("event:"):
-                event_type = line[len("event:") :].strip()
-            elif line.startswith("data:"):
-                data_lines.append(line[len("data:") :].strip())
-        if event_type is None or not data_lines:
-            return None
-        payload = json.loads("\n".join(data_lines))
-        action = None
-        raw_action = payload.get("action")
-        if isinstance(raw_action, dict):
-            action = Action(
-                tool=str(raw_action.get("tool", "")),
-                target=str(raw_action.get("target", "")),
-                reason=str(raw_action.get("reason", "")),
-                risk=str(raw_action.get("risk", "")),
-            )
-        run_id = payload.get("run_id")
-        return RunEvent(
-            type=cast(RunEventType, event_type),
-            text=str(payload.get("text", "")),
-            run_id=str(run_id) if run_id is not None else None,
-            action=action,
-        )
+            if line.startswith("data:"):
+                return RunEvent.model_validate_json(line[len("data:") :].strip())
+        return None
 
     @staticmethod
     async def _response_detail(resp: HttpResponse) -> str:

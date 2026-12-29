@@ -12,16 +12,8 @@ services:
 #   depends_on: [redis]
     env_file: [.env]
     environment:
-      CHECKPOINT_PATH: /data/heimdall-checkpoints.sqlite
-      HF_HOME: /data/hf
-      KNOWLEDGE_DIR: /app/docs/knowledge
       HEIMDALL_LISTEN: ${HEIMDALL_LISTEN:-0.0.0.0:8080}
       HEIMDALL_URL: ${HEIMDALL_URL:-http://127.0.0.1:8080}
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./data/heimdall-checkpoints.sqlite:/data/heimdall-checkpoints.sqlite
-      - ./docs/knowledge:/app/docs/knowledge:ro
-      - ./data/hf:/data/hf
     networks:
       - monitoring
     # Optional host access to the control API (lab-internal by default):
@@ -39,7 +31,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 3m
+      start_period: 15s
 
   heimdall-worker:
     image: heimdall:${HEIMDALL_IMAGE_TARGET:-full}
@@ -51,20 +43,19 @@ services:
       HF_HOME: /data/hf
       KNOWLEDGE_DIR: /app/docs/knowledge
     volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data/heimdall-checkpoints.sqlite:/data/heimdall-checkpoints.sqlite
       - ./docs/knowledge:/app/docs/knowledge:ro
       - ./data/hf:/data/hf
     networks: [monitoring]
-    entrypoint: ["celery"]
+    entrypoint: ["taskiq"]
     command:
-      - -A
-      - heimdall.infrastructure.celery.app
       - worker
-      - -l
-      - INFO
-      - -Q
-      - celery
-      - -c
+      - heimdall.infrastructure.taskiq.worker:build_worker
+      - --workers
       - "1"
+      - --max-async-tasks
+      - "10"
 
 # redis:
 #   image: redis:7.4-alpine

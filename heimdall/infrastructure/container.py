@@ -10,7 +10,6 @@ from langchain_core.embeddings import Embeddings
 from heimdall.application.protocols import (
     Graph,
     Logger,
-    Scheduler,
     VectorStore,
 )
 from heimdall.application.use_cases import Ingest, Investigate, Resume
@@ -20,14 +19,13 @@ from .agent.embedders import build_embeddings
 from .agent.splitters import MarkdownSplitter
 from .agent.stores import open_pgvectorstore
 from .aiohttp import AiohttpClient, build_tcp_session, build_unix_session
-from .celery.scheduler import CeleryScheduler
-from .settings import Settings
+from .settings import WorkerSettings
 
 
 class Container:
     def __init__(
         self,
-        settings: Settings,
+        settings: WorkerSettings,
         embeddings: Embeddings,
         store: VectorStore,
         graph: Graph,
@@ -41,7 +39,9 @@ class Container:
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, settings: Settings, logger: Logger) -> AsyncIterator[Self]:
+    async def open(
+        cls, settings: WorkerSettings, logger: Logger
+    ) -> AsyncIterator[Self]:
         async with AsyncExitStack() as stack:
             tcp_session = await stack.enter_async_context(build_tcp_session())
             unix_session = await stack.enter_async_context(
@@ -58,10 +58,6 @@ class Container:
                 build_graph(settings, store, embeddings, semaphore, http, unix, logger)
             )
             yield cls(settings, embeddings, store, graph, logger)
-
-    @property
-    def logger(self) -> Logger:
-        return self._logger
 
     @cached_property
     def ingest_uc(self) -> Ingest:
@@ -81,5 +77,5 @@ class Container:
         return Resume(self._graph)
 
     @cached_property
-    def scheduler(self) -> Scheduler:
-        return CeleryScheduler()
+    def logger(self) -> Logger:
+        return self._logger
