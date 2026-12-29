@@ -1,26 +1,43 @@
-class EmbeddingsUnavailable(Exception):
-    pass
+class HeimdallError(Exception):
+    """The base exception for Heimdall."""
 
 
-class CrossEncoderUnavailable(Exception):
-    pass
+class EmbeddingsUnavailable(HeimdallError):
+    """The embeddings are unavailable."""
 
 
-class IngestError(Exception):
-    pass
+class CrossEncoderUnavailable(HeimdallError):
+    """The cross encoder is unavailable."""
 
 
-class KnowledgeUnavailable(Exception):
-    pass
+class IngestError(HeimdallError):
+    """The ingestion failed."""
 
 
-class HttpError(Exception):
-    pass
+class KnowledgeUnavailable(HeimdallError):
+    """The knowledge is unavailable."""
 
 
-class UnknownRun(Exception):
-    pass
+class HttpError(HeimdallError):
+    """The HTTP request failed."""
 
 
-class RunNotWaiting(Exception):
-    pass
+class UnknownRun(HeimdallError):
+    """The run is unknown."""
+
+
+class RunNotWaiting(HeimdallError):
+    """The run is not waiting for a task."""
+
+
+class TaskExpired(HeimdallError):
+    """The worker took a task after its start deadline."""
+
+
+class SchedulerUnavailable(HeimdallError):
+    """The task queue or its result backend did not answer."""
+
+    def __init__(
+        self, message: str = "The task queue or its result backend did not answer."
+    ) -> None:
+        super().__init__(message)

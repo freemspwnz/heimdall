@@ -22,6 +22,8 @@ dependencies = [
     "pydantic>=2.13.5",
     "pydantic-settings>=2.4",
     "python-dotenv>=1.0",
+    "taskiq>=0.13.0",
+    "taskiq-redis>=1.2.4",
     "uvicorn[standard]>=0.32",
 ]
 
