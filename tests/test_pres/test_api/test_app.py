@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 import pytest
-from heimdall.application.exceptions import SchedulerUnavailable
+from heimdall.application.exceptions import QueueManagerUnavailable
 from heimdall.application.models import RunEvent, TaskResult
 from heimdall.domain.models import Action
 from heimdall.infrastructure.agent import LangGraphRunner
@@ -28,14 +28,14 @@ from tests.support import (
     postgres_chat,
     propose_turn,
 )
-from tests.task_runtime import FakeScheduler, Poll, graph_scheduler
+from tests.task_runtime import FakeQueueManager, Poll, graph_queue_manager
 
 ACTION = Action(tool="restart", target="gitea", reason="нездоров", risk="обрыв")
 STATUS = RunEvent(type="status", text="classify", run_id="run-1")
 HITL = RunEvent(type="hitl", run_id="run-1", action=ACTION)
 REPORT = RunEvent(type="report", text="Готово.", run_id="run-1")
 POSTGRES_QUESTION = "Что с postgres?"
-QUEUE_DOWN = str(SchedulerUnavailable())
+QUEUE_DOWN = str(QueueManagerUnavailable())
 
 
 @pytest.fixture(autouse=True)
@@ -45,9 +45,10 @@ def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @asynccontextmanager
 async def _client(
-    scheduler: FakeScheduler, logger: SilentLogger | RecordingLogger | None = None
+    queue_manager: FakeQueueManager,
+    logger: SilentLogger | RecordingLogger | None = None,
 ) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(scheduler=scheduler, logger=logger or SilentLogger())
+    app = create_app(queue_manager=queue_manager, logger=logger or SilentLogger())
     async with httpx.AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -64,7 +65,7 @@ def _events(body: str) -> list[tuple[str, dict[str, Any]]]:
     return parsed
 
 
-class HangingScheduler(FakeScheduler):
+class HangingQueueManager(FakeQueueManager):
     """Publishes one status, then the task never moves on."""
 
     def __init__(self) -> None:
@@ -80,14 +81,14 @@ class HangingScheduler(FakeScheduler):
 
 
 async def _post_and_disconnect(
-    scheduler: HangingScheduler,
+    queue_manager: HangingQueueManager,
     logger: RecordingLogger,
     url: str,
     payload: dict[str, object],
 ) -> None:
-    async with _client(scheduler, logger) as client:
+    async with _client(queue_manager, logger) as client:
         request = asyncio.create_task(client.post(url, json=payload))
-        await asyncio.wait_for(scheduler.polled_again.wait(), timeout=5)
+        await asyncio.wait_for(queue_manager.polled_again.wait(), timeout=5)
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
             await request
@@ -122,16 +123,16 @@ async def graph_with_restart(docker: FakeDocker) -> Any:
 
 
 async def test_health() -> None:
-    async with _client(FakeScheduler()) as client:
+    async with _client(FakeQueueManager()) as client:
         response = await client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
 async def test_ask_streams_status_and_report() -> None:
-    scheduler = FakeScheduler([Poll(), Poll([STATUS]), Poll([STATUS, REPORT])])
+    queue_manager = FakeQueueManager([Poll(), Poll([STATUS]), Poll([STATUS, REPORT])])
     logger = RecordingLogger()
-    async with _client(scheduler, logger) as client:
+    async with _client(queue_manager, logger) as client:
         response = await client.post("/v1/ask", json={"question": "ping"})
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -155,19 +156,19 @@ async def test_ask_streams_status_and_report() -> None:
             },
         ),
     ]
-    assert scheduler.calls == [("ask", "ping")]
+    assert queue_manager.calls == [("ask", "ping")]
     assert "ask queued task_id=ask-1" in logger.lines
 
 
 async def test_ask_closes_on_hitl_then_resume_streams_report() -> None:
-    asked = FakeScheduler([Poll([STATUS, HITL])])
+    asked = FakeQueueManager([Poll([STATUS, HITL])])
     async with _client(asked) as client:
         response = await client.post("/v1/ask", json={"question": "ping"})
     assert _events(response.text)[-1][0] == "hitl"
     assert _events(response.text)[-1][1]["run_id"] == "run-1"
     assert _events(response.text)[-1][1]["action"]["target"] == "gitea"
 
-    resumed = FakeScheduler([Poll(), Poll([STATUS]), Poll([STATUS, REPORT])])
+    resumed = FakeQueueManager([Poll(), Poll([STATUS]), Poll([STATUS, REPORT])])
     logger = RecordingLogger()
     async with _client(resumed, logger) as client:
         response = await client.post("/v1/resume/run-1", json={"decision": True})
@@ -179,7 +180,7 @@ async def test_ask_closes_on_hitl_then_resume_streams_report() -> None:
 
 
 async def test_ask_reports_error_when_queue_is_down() -> None:
-    async with _client(FakeScheduler(unavailable=True)) as client:
+    async with _client(FakeQueueManager(unavailable=True)) as client:
         response = await client.post("/v1/ask", json={"question": "ping"})
     assert response.status_code == 200
     assert _events(response.text) == [
@@ -194,7 +195,7 @@ async def test_ask_reports_error_when_worker_is_silent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(relay, "FIRST_EVENT_TIMEOUT_SECONDS", 0.02)
-    async with _client(FakeScheduler([Poll()])) as client:
+    async with _client(FakeQueueManager([Poll()])) as client:
         response = await client.post("/v1/ask", json={"question": "ping"})
     assert _events(response.text) == [
         (
@@ -211,8 +212,8 @@ async def test_ask_reports_error_when_worker_is_silent(
 
 async def test_ask_reports_error_when_task_fails_midway() -> None:
     failed = Poll([STATUS], status="failure", error="boom", reason="other")
-    scheduler = FakeScheduler([Poll([STATUS]), failed])
-    async with _client(scheduler) as client:
+    queue_manager = FakeQueueManager([Poll([STATUS]), failed])
+    async with _client(queue_manager) as client:
         response = await client.post("/v1/ask", json={"question": "ping"})
     assert _events(response.text)[-1] == (
         "error",
@@ -234,10 +235,10 @@ async def test_ask_reports_error_when_task_fails_midway() -> None:
     ],
 )
 async def test_resume_rejections(reason: Any, status_code: int, detail: str) -> None:
-    scheduler = FakeScheduler(
+    queue_manager = FakeQueueManager(
         [Poll(), Poll(None, status="failure", reason=reason, error="gone")]
     )
-    async with _client(scheduler) as client:
+    async with _client(queue_manager) as client:
         response = await client.post("/v1/resume/run-1", json={"decision": True})
     assert response.status_code == status_code
     assert response.json() == {"detail": detail}
@@ -247,14 +248,14 @@ async def test_resume_returns_503_when_worker_is_silent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(relay, "FIRST_EVENT_TIMEOUT_SECONDS", 0.02)
-    async with _client(FakeScheduler([Poll()])) as client:
+    async with _client(FakeQueueManager([Poll()])) as client:
         response = await client.post("/v1/resume/run-1", json={"decision": True})
     assert response.status_code == 503
     assert response.json() == {"detail": "worker unavailable"}
 
 
 async def test_resume_returns_503_when_queue_is_down() -> None:
-    async with _client(FakeScheduler(unavailable=True)) as client:
+    async with _client(FakeQueueManager(unavailable=True)) as client:
         response = await client.post("/v1/resume/run-1", json={"decision": True})
     assert response.status_code == 503
     assert response.json() == {"detail": "queue unavailable"}
@@ -262,15 +263,15 @@ async def test_resume_returns_503_when_queue_is_down() -> None:
 
 async def test_resume_reports_error_when_task_fails_midway() -> None:
     failed = Poll([STATUS], status="failure", error="boom", reason="other")
-    scheduler = FakeScheduler([Poll([STATUS]), failed])
-    async with _client(scheduler) as client:
+    queue_manager = FakeQueueManager([Poll([STATUS]), failed])
+    async with _client(queue_manager) as client:
         response = await client.post("/v1/resume/run-1", json={"decision": True})
     assert response.status_code == 200
     assert [name for name, _ in _events(response.text)] == ["status", "error"]
 
 
 async def test_old_resume_path_is_gone() -> None:
-    async with _client(FakeScheduler()) as client:
+    async with _client(FakeQueueManager()) as client:
         response = await client.post(
             "/v1/runs/missing/resume", json={"decision": False}
         )
@@ -279,45 +280,47 @@ async def test_old_resume_path_is_gone() -> None:
 
 
 async def test_ask_disconnect_logs_warning_without_resume() -> None:
-    scheduler = HangingScheduler()
+    queue_manager = HangingQueueManager()
     logger = RecordingLogger()
-    await _post_and_disconnect(scheduler, logger, "/v1/ask", {"question": "ping"})
+    await _post_and_disconnect(queue_manager, logger, "/v1/ask", {"question": "ping"})
     assert "ask cancelled by client question='ping' run_id=run-1" in logger.lines
-    assert scheduler.calls == [("ask", "ping")]
+    assert queue_manager.calls == [("ask", "ping")]
 
 
 async def test_resume_disconnect_logs_warning() -> None:
-    scheduler = HangingScheduler()
+    queue_manager = HangingQueueManager()
     logger = RecordingLogger()
     await _post_and_disconnect(
-        scheduler, logger, "/v1/resume/run-1", {"decision": True}
+        queue_manager, logger, "/v1/resume/run-1", {"decision": True}
     )
     assert "resume cancelled by client run_id=run-1" in logger.lines
-    assert scheduler.calls == [("resume", "run-1", True)]
+    assert queue_manager.calls == [("resume", "run-1", True)]
 
 
 async def test_ingest_queues_job() -> None:
-    scheduler = FakeScheduler(ingest=TaskResult(task_id="queued-1", status="pending"))
-    async with _client(scheduler) as client:
+    queue_manager = FakeQueueManager(
+        ingest=TaskResult(task_id="queued-1", status="pending")
+    )
+    async with _client(queue_manager) as client:
         response = await client.post("/v1/ingest")
     assert response.status_code == 202
     assert response.json() == {"task_id": "queued-1"}
-    assert scheduler.calls == [("ingest",)]
+    assert queue_manager.calls == [("ingest",)]
 
 
 async def test_ingest_returns_503_when_queue_is_down() -> None:
-    async with _client(FakeScheduler(unavailable=True)) as client:
+    async with _client(FakeQueueManager(unavailable=True)) as client:
         response = await client.post("/v1/ingest")
     assert response.status_code == 503
     assert response.json() == {"detail": "queue unavailable"}
 
 
 async def test_ingest_status_returns_result() -> None:
-    scheduler = FakeScheduler(
+    queue_manager = FakeQueueManager(
         ingest=TaskResult(task_id="queued-1", status="success", count=3)
     )
     logger = RecordingLogger()
-    async with _client(scheduler, logger) as client:
+    async with _client(queue_manager, logger) as client:
         response = await client.get("/v1/ingest/queued-1")
     assert response.status_code == 200
     assert response.json() == {
@@ -331,11 +334,11 @@ async def test_ingest_status_returns_result() -> None:
 
 
 async def test_ingest_status_logs_failure() -> None:
-    scheduler = FakeScheduler(
+    queue_manager = FakeQueueManager(
         ingest=TaskResult(task_id="queued-1", status="failure", error="knowledge empty")
     )
     logger = RecordingLogger()
-    async with _client(scheduler, logger) as client:
+    async with _client(queue_manager, logger) as client:
         response = await client.get("/v1/ingest/queued-1")
     assert response.status_code == 200
     assert response.json()["status"] == "failure"
@@ -346,9 +349,11 @@ async def test_ingest_status_logs_failure() -> None:
 
 
 async def test_ingest_status_logs_started() -> None:
-    scheduler = FakeScheduler(ingest=TaskResult(task_id="queued-1", status="started"))
+    queue_manager = FakeQueueManager(
+        ingest=TaskResult(task_id="queued-1", status="started")
+    )
     logger = RecordingLogger()
-    async with _client(scheduler, logger) as client:
+    async with _client(queue_manager, logger) as client:
         response = await client.get("/v1/ingest/queued-1")
     assert response.json()["status"] == "started"
     assert "ingest status task_id=queued-1 status=started" in logger.debug_lines
@@ -356,8 +361,8 @@ async def test_ingest_status_logs_started() -> None:
 
 async def test_resume_unknown_run_from_worker_returns_404() -> None:
     runner = LangGraphRunner(await graph_without_proposal(), SilentLogger())
-    async with graph_scheduler(runner) as scheduler:
-        app = create_app(scheduler=scheduler, logger=SilentLogger())
+    async with graph_queue_manager(runner) as queue_manager:
+        app = create_app(queue_manager=queue_manager, logger=SilentLogger())
         transport = ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport, base_url="http://test"
@@ -370,8 +375,8 @@ async def test_resume_unknown_run_from_worker_returns_404() -> None:
 async def test_resume_finished_run_from_worker_returns_409() -> None:
     docker = FakeDocker()
     runner = LangGraphRunner(await graph_with_restart(docker), SilentLogger())
-    async with graph_scheduler(runner) as scheduler:
-        app = create_app(scheduler=scheduler, logger=SilentLogger())
+    async with graph_queue_manager(runner) as queue_manager:
+        app = create_app(queue_manager=queue_manager, logger=SilentLogger())
         transport = ASGITransport(app=app)
         async with httpx.AsyncClient(
             transport=transport, base_url="http://test"

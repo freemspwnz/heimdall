@@ -4,12 +4,12 @@ from typing import Annotated, Any
 import pytest
 from heimdall.application.exceptions import (
     KnowledgeUnavailable,
+    QueueManagerUnavailable,
     RunNotWaiting,
-    SchedulerUnavailable,
     UnknownRun,
 )
 from heimdall.application.models import RunEvent, TaskResult
-from heimdall.infrastructure.taskiq.scheduler import TaskiqQueueManager
+from heimdall.infrastructure.taskiq.queue import TaskiqQueueManager
 from redis.exceptions import ConnectionError as RedisConnectionError
 from taskiq import Context, InMemoryBroker, TaskiqDepends
 from taskiq.depends.progress_tracker import TaskProgress, TaskState
@@ -174,7 +174,7 @@ async def test_run_status_keeps_failure_reason(
         assert status.error == str(error)
 
 
-async def test_queue_errors_become_scheduler_unavailable(
+async def test_queue_errors_become_queue_manager_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     broker = await _started()
@@ -187,10 +187,10 @@ async def test_queue_errors_become_scheduler_unavailable(
     monkeypatch.setattr(broker.result_backend, "is_result_ready", broken)
     monkeypatch.setattr(broker.result_backend, "get_progress", broken)
 
-    with pytest.raises(SchedulerUnavailable):
+    with pytest.raises(QueueManagerUnavailable):
         await queue.enqueue_ask("ping")
-    with pytest.raises(SchedulerUnavailable):
+    with pytest.raises(QueueManagerUnavailable):
         await queue.get_status("t")
-    with pytest.raises(SchedulerUnavailable):
+    with pytest.raises(QueueManagerUnavailable):
         await queue.get_progress("t")
     await broker.shutdown()

@@ -1,10 +1,10 @@
 import pytest
 from heimdall.application.exceptions import RunNotWaiting, UnknownRun
 from heimdall.application.models import RunEvent
-from heimdall.infrastructure.taskiq.scheduler import TaskiqQueueManager
+from heimdall.infrastructure.taskiq.queue import TaskiqQueueManager
 from heimdall.presentation.api import relay
 from heimdall.presentation.api.relay import RelayError, relay_run
-from tests.task_runtime import FakeScheduler, Poll
+from tests.task_runtime import FakeQueueManager, Poll
 
 FIRST = RunEvent(type="status", text="classify", run_id="run-1")
 SECOND = RunEvent(type="status", text="retrieve", run_id="run-1")
@@ -17,7 +17,7 @@ def fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _collect(*polls: Poll) -> list[RunEvent]:
-    return [event async for event in relay_run(FakeScheduler(polls), "ask-1")]
+    return [event async for event in relay_run(FakeQueueManager(polls), "ask-1")]
 
 
 async def test_only_new_events_are_relayed() -> None:
@@ -53,10 +53,10 @@ async def test_failed_task_raises_after_its_last_events() -> None:
     failed = Poll(
         [FIRST, SECOND], status="failure", error="redis is full", reason="other"
     )
-    scheduler = FakeScheduler([Poll([FIRST]), failed])
+    queue_manager = FakeQueueManager([Poll([FIRST]), failed])
     seen: list[RunEvent] = []
     with pytest.raises(RelayError, match="redis is full"):
-        async for event in relay_run(scheduler, "ask-1"):
+        async for event in relay_run(queue_manager, "ask-1"):
             seen.append(event)
     assert seen == [FIRST, SECOND]
 

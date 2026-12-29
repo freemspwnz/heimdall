@@ -1,22 +1,22 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from heimdall.application.exceptions import SchedulerUnavailable
-from heimdall.application.protocols import Logger, Scheduler
+from heimdall.application.exceptions import QueueManagerUnavailable
+from heimdall.application.protocols import Logger, QueueManager
 
 from .routes import router
 
 
 def create_app(
     *,
-    scheduler: Scheduler,
+    queue_manager: QueueManager,
     logger: Logger,
 ) -> FastAPI:
     app = FastAPI()
-    app.state.scheduler = scheduler
+    app.state.queue_manager = queue_manager
     app.state.logger = logger
     app.include_router(router)
-    app.add_exception_handler(SchedulerUnavailable, _queue_unavailable)
+    app.add_exception_handler(QueueManagerUnavailable, _queue_unavailable)
     return app
 
 

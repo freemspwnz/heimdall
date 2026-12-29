@@ -6,11 +6,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from heimdall.application.exceptions import SchedulerUnavailable
+from heimdall.application.exceptions import QueueManagerUnavailable
 from heimdall.application.models import RunEvent, TaskResult
 from heimdall.application.protocols import Graph
 from heimdall.application.use_cases import Investigate, Resume
-from heimdall.infrastructure.taskiq.scheduler import TaskiqQueueManager
+from heimdall.infrastructure.taskiq.queue import TaskiqQueueManager
 from heimdall.infrastructure.taskiq.tasks import ask, ingest, resume
 from taskiq import InMemoryBroker, TaskiqResult
 from taskiq.brokers.inmemory_broker import InmemoryResultBackend
@@ -44,7 +44,7 @@ def register_worker_tasks(broker: InMemoryBroker) -> None:
 
 
 @asynccontextmanager
-async def graph_scheduler(graph: Graph) -> AsyncIterator[TaskiqQueueManager]:
+async def graph_queue_manager(graph: Graph) -> AsyncIterator[TaskiqQueueManager]:
     """Real ask/resume tasks around a graph, running next to serve."""
     broker = memory_broker(await_inplace=False)
     register_worker_tasks(broker)
@@ -68,7 +68,7 @@ class Poll:
     reason: str | None = None
 
 
-class FakeScheduler:
+class FakeQueueManager:
     """Scripted queue: each status poll takes the next step, the last one repeats."""
 
     def __init__(
@@ -124,4 +124,4 @@ class FakeScheduler:
 
     def _guard(self) -> None:
         if self.unavailable:
-            raise SchedulerUnavailable()
+            raise QueueManagerUnavailable()

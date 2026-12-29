@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from heimdall import entrypoints
-from heimdall.infrastructure.taskiq.scheduler import TaskiqQueueManager
+from heimdall.infrastructure.taskiq.queue import TaskiqQueueManager
 
 _IMPORT_CHECK = """
 import sys
@@ -53,7 +53,7 @@ async def test_serve_starts_with_redis_and_listen_only(
     [config] = configs
     assert (config.host, config.port) == ("127.0.0.1", 9000)
     assert opened == ["redis://127.0.0.1:1/0"]
-    assert isinstance(config.app.state.scheduler, TaskiqQueueManager)
+    assert isinstance(config.app.state.queue_manager, TaskiqQueueManager)
 
 
 def test_serve_does_not_import_graph_or_models() -> None:

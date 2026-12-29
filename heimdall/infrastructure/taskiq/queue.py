@@ -9,8 +9,8 @@ from taskiq.depends.progress_tracker import TaskState
 from taskiq.kicker import AsyncKicker
 
 from heimdall.application.exceptions import (
+    QueueManagerUnavailable,
     RunNotWaiting,
-    SchedulerUnavailable,
     UnknownRun,
 )
 from heimdall.application.models import RunEvent, TaskResult
@@ -114,7 +114,7 @@ class TaskiqQueueManager:
             yield
         except (TaskiqError, RedisError) as exc:
             self._logger.exception("task queue is unavailable")
-            raise SchedulerUnavailable() from exc
+            raise QueueManagerUnavailable() from exc
 
 
 @asynccontextmanager

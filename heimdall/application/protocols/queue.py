@@ -3,7 +3,7 @@ from typing import Protocol
 from ..models import RunEvent, TaskResult
 
 
-class Scheduler(Protocol):
+class QueueManager(Protocol):
     async def enqueue_ask(self, query: str) -> str:
         """Schedule an ask task to be executed."""
 
@@ -13,7 +13,7 @@ class Scheduler(Protocol):
     async def enqueue_ingest(self) -> str:
         """Schedule an ingest task to be executed."""
 
-    # TODO: gotta return TaskStatus or smth like that instead of TaskResult
+    # TODO: gotta return smth like TaskStatus instead of TaskResult
     async def get_status(self, task_id: str) -> TaskResult:
         """Get the status of a task."""
 

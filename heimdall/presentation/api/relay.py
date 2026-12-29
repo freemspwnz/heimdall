@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 
 from heimdall.application.exceptions import RunNotWaiting, UnknownRun
 from heimdall.application.models import RunEvent, TaskResult
-from heimdall.application.protocols import Scheduler
+from heimdall.application.protocols import QueueManager
 
 POLL_INTERVAL_SECONDS = 0.2
 FIRST_EVENT_TIMEOUT_SECONDS = 15.0
@@ -20,12 +20,14 @@ class RelayError(Exception):
     """The task cannot give a closing event; the text is shown to the user."""
 
 
-async def relay_run(scheduler: Scheduler, task_id: str) -> AsyncIterator[RunEvent]:
+async def relay_run(
+    queue_manager: QueueManager, task_id: str
+) -> AsyncIterator[RunEvent]:
     deadline = time.monotonic() + FIRST_EVENT_TIMEOUT_SECONDS
     sent = 0
     while True:
-        status = await scheduler.get_status(task_id)
-        events = await scheduler.get_progress(task_id) or []
+        status = await queue_manager.get_status(task_id)
+        events = await queue_manager.get_progress(task_id) or []
         for event in events[sent:]:
             sent += 1
             yield event

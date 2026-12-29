@@ -7,7 +7,7 @@ from heimdall.application.models import RunEvent, TaskResult
 from heimdall.application.use_cases import Investigate, Resume
 from heimdall.infrastructure.agent import LangGraphRunner
 from heimdall.infrastructure.agent.embedders import FakeEmbedder
-from heimdall.infrastructure.taskiq.scheduler import TaskiqQueueManager
+from heimdall.infrastructure.taskiq.queue import TaskiqQueueManager
 from taskiq import InMemoryBroker
 from taskiq.depends.progress_tracker import TaskProgress
 from tests.graph_factory import build_test_graph

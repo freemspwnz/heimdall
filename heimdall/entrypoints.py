@@ -15,8 +15,8 @@ STARTUP_FAILED = "не удалось запустить агента, пров�
 async def serve() -> int:
     settings = ServerSettings()
     logger = get_logger(secrets=[settings.redis_url], level=settings.log_level)
-    async with build_queue_manager(settings.redis_url, logger) as scheduler:
-        app = create_app(scheduler=scheduler, logger=logger)
+    async with build_queue_manager(settings.redis_url, logger) as queue_manager:
+        app = create_app(queue_manager=queue_manager, logger=logger)
         host, port = settings.parse_listen(settings.heimdall_listen)
         config = uvicorn.Config(app, host=host, port=port, log_config=None)
         server = uvicorn.Server(config)

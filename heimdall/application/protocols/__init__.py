@@ -1,7 +1,7 @@
 from .graph import Graph
 from .http import HttpClient, HttpResponse
 from .logger import Logger
-from .scheduler import Scheduler
+from .queue import QueueManager
 from .splitter import Splitter
 from .store import VectorStore
 
@@ -10,7 +10,7 @@ __all__ = [
     "HttpClient",
     "HttpResponse",
     "Logger",
-    "Scheduler",
+    "QueueManager",
     "Splitter",
     "VectorStore",
 ]

@@ -34,10 +34,10 @@ class TaskExpired(HeimdallError):
     """The worker took a task after its start deadline."""
 
 
-class SchedulerUnavailable(HeimdallError):
-    """The task queue or its result backend did not answer."""
+class QueueManagerUnavailable(HeimdallError):
+    """The queue manager or its result backend did not answer."""
 
     def __init__(
-        self, message: str = "The task queue or its result backend did not answer."
+        self, message: str = "The queue manager or its result backend did not answer."
     ) -> None:
         super().__init__(message)

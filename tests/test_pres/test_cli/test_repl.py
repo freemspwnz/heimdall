@@ -35,7 +35,7 @@ from tests.support import (
     postgres_chat,
     propose_turn,
 )
-from tests.task_runtime import FakeScheduler, graph_scheduler
+from tests.task_runtime import FakeQueueManager, graph_queue_manager
 
 POSTGRES_QUESTION = "Что с postgres?"
 
@@ -65,12 +65,12 @@ async def _build(chat: Any, docker: FakeDocker | None = None) -> Any:
 
 @asynccontextmanager
 async def _app(graph: LangGraphRunner) -> AsyncIterator[Any]:
-    async with graph_scheduler(graph) as scheduler:
-        yield create_app(scheduler=scheduler, logger=SilentLogger())
+    async with graph_queue_manager(graph) as queue_manager:
+        yield create_app(queue_manager=queue_manager, logger=SilentLogger())
 
 
-def _app_on(scheduler: FakeScheduler) -> Any:
-    return create_app(scheduler=scheduler, logger=SilentLogger())
+def _app_on(queue_manager: FakeQueueManager) -> Any:
+    return create_app(queue_manager=queue_manager, logger=SilentLogger())
 
 
 async def graph_without_proposal() -> Any:
@@ -392,7 +392,9 @@ async def test_repl_ingest_prints_queued_task_id(
     serve_app: Callable[[Any], AsyncIterator[str]],
 ) -> None:
     app = _app_on(
-        FakeScheduler(ingest=TaskResult(task_id="queued-42", status="success", count=7))
+        FakeQueueManager(
+            ingest=TaskResult(task_id="queued-42", status="success", count=7)
+        )
     )
     answers: Iterator[str] = iter(["ingest", "exit"])
     outputs: list[str] = []
