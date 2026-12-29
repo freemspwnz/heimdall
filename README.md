@@ -121,7 +121,7 @@ ingest
 **Pull from GHCR** (images publish on `v*` tags):
 
 ```bash
-docker pull ghcr.io/freemspwnz/heimdall:v0.7.0-slim
+docker pull ghcr.io/freemspwnz/heimdall:v0.8.0-slim
 docker pull ghcr.io/freemspwnz/heimdall:full
 docker pull ghcr.io/freemspwnz/heimdall:slim
 docker pull ghcr.io/freemspwnz/heimdall:latest   # slim only
