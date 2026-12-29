@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- GitHub Actions run Docker smoke and GitHub Release steps from `scripts/ci/` instead of inline workflow bash
+- Makefile `help` and `clean` run from `scripts/make/help.sh` and `scripts/make/clean.sh`
+
 ## [0.8.0]
 
 ### Breaking

@@ -6,16 +6,15 @@ IMAGE := $(IMAGE_NAME):$(IMAGE_TARGET)
 PATHS := heimdall/ tests/ evals/
 COV := --cov=heimdall
 EVALS := evals/model/test_evals.py
+RAG_EVALS := evals/rag/test_evals.py
 
 .DEFAULT_GOAL := help
-
-RAG_EVALS := evals/rag/test_evals.py
 
 .PHONY: help sync lint format format-check type test test-cov check clean \
 	build build-slim evals-offline evals-live evals-rag
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@bash scripts/make/help.sh
 
 sync: ## Install deps (dev + transformers, for local run)
 	uv sync --group dev --group transformers
@@ -44,8 +43,7 @@ check: lint format-check type test ## Full quality gate (matches CI minus action
 	@:
 
 clean: ## Remove caches and test artifacts
-	rm -rf .pytest_cache .coverage coverage.xml junit.xml .mypy_cache .ruff_cache
-	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+	bash scripts/make/clean.sh
 
 build: ## Build Docker image (default target: full)
 	docker compose build

@@ -73,10 +73,10 @@ jobs:
         if: inputs.push
         env:
           IMAGE: ${{ steps.meta.outputs.tags }}
-        run: bash scripts/docker-smoke-pull.sh
+        run: bash scripts/ci/docker-smoke-pull.sh
 
       - name: Smoke test (linux/amd64)
         env:
           IMAGE: ${{ steps.meta.outputs.tags }}
           TARGET: ${{ inputs.target }}
-        run: bash scripts/docker-smoke.sh
+        run: bash scripts/ci/docker-smoke.sh
