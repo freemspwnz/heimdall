@@ -6,14 +6,14 @@ Open-source DevOps agent for a homelab.
 
 You ask a question in the CLI. Heimdall classifies it, loads matching runbooks from the vector store, optionally runs their `## Checks` lists, then may query Loki, VictoriaMetrics, and Docker. Status and meta questions get a short report without a restart proposal. If a restart still looks like the fix, it prints the exact command and waits for latin `y` / `yes`. It never restarts anything on its own.
 
-Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Telegram, no unrestricted shell. Knowledge is your inventory and runbooks — not upstream wikis. Vector search is only a fallback when no runbook was selected or found.
+Local agent on the same host as the stack (`serve` + Taskiq worker + thin CLI). No SSH, no Telegram, no unrestricted shell. Knowledge is your inventory and runbooks — not upstream wikis. Vector search is only a fallback when no runbook was selected or found.
 
 ## Stack
 
 - Python 3.12+, asyncio, FastAPI, LangGraph, uv
 - GigaChat-3-Ultra via `langchain-gigachat`; local `sentence-transformers` embeddings (`intfloat/multilingual-e5-base` by default) or llama.cpp `/v1/embeddings`, plus local cross-encoder rerank (`BAAI/bge-reranker-v2-m3` by default)
 - pgvector in a dedicated `heimdall` database
-- Celery + Redis for async knowledge ingest
+- Taskiq + Redis for ingest, ask, and resume on a worker; `serve` only enqueues jobs and relays SSE
 - aiohttp clients for Loki and VictoriaMetrics
 - Docker Engine API via the local Unix socket (`DOCKER_HOST=unix://…` only)
 
@@ -22,7 +22,7 @@ Local agent on the same host as the stack (`serve` + thin CLI). No SSH, no Teleg
 ```bash
 uv sync --group dev --group transformers
 cp .env.example .env
-# fill GIGACHAT_CREDENTIALS, POSTGRES_DSN, REDIS_URL (and URLs if needed)
+# fill REDIS_URL for serve; the worker also needs GIGACHAT_CREDENTIALS, POSTGRES_DSN, and the lab URLs
 ```
 
 Torch is pinned to the CPU wheel (no CUDA). `EMBEDDER_TYPE=local` (default) uses `EMBEDDER_MODEL`; the first run downloads the embedding model from Hugging Face (~1 GB). Set `EMBEDDER_TYPE=gigachat` and `EMBEDDER_MODEL=Embeddings` only if your GigaChat plan includes embeddings. Set `EMBEDDER_TYPE=llamacpp` and `EMBEDDER_URL` to embed against an external llama.cpp `/v1/embeddings` server.
@@ -49,12 +49,12 @@ DROP TABLE IF EXISTS heimdall;
 
 On startup the store creates the `heimdall` table when missing and keeps an existing table of the same vector size, so a normal restart with the same embedder does not require a drop.
 
-Start the runtime and a Celery worker (ingest needs Redis + worker), then open the client REPL:
+Start `serve`, the Taskiq worker, and Redis, then open the client REPL. Ask, resume, and ingest all run on the worker.
 
 ```bash
 uv run python -m heimdall serve
 # other terminal — same .env / REDIS_URL:
-uv run celery -A heimdall.infrastructure.celery.app worker -l INFO -Q celery -c 1
+uv run taskiq worker heimdall.infrastructure.taskiq.worker:build_worker --workers 1 --max-async-tasks 10
 # other terminal:
 uv run cli
 # at the heimdall> prompt:
@@ -88,7 +88,7 @@ After changing anything under `KNOWLEDGE_DIR`, run `ingest` again. A restart alo
 
 ## Docker / Compose (guest)
 
-Run Heimdall as containers on your homelab Docker network instead of installing Python on the host. Compose starts `heimdall` (serve) and `heimdall-worker` (Celery). Redis must be reachable at `REDIS_URL` (bring your own, or uncomment the example service in `compose.yml`).
+Run Heimdall as containers on your homelab Docker network instead of installing Python on the host. Compose starts `heimdall` (serve) and `heimdall-worker` (Taskiq). Redis must be reachable at `REDIS_URL` (bring your own, or uncomment the example service in `compose.yml`). The worker needs GigaChat, Postgres, and Redis; `serve` only needs Redis.
 
 **Prepare before first run:**
 
@@ -101,15 +101,15 @@ Edit `.env` for Compose: Loki, VictoriaMetrics, Postgres, and Redis URLs must us
 
 The compose file joins an **external** network (`HEIMDALL_NETWORK`, default `monitoring`).
 
-**Checkpoints:** `./data/heimdall-checkpoints.sqlite` is bind-mounted for LangGraph HITL resume. Create the empty file with `touch` before the first run — otherwise Docker may create a directory at that path. Checkpoints stay in a local SQLite file on purpose (not Postgres/Redis), so resume is not tied to a service the agent might restart.
+**Checkpoints:** `./data/heimdall-checkpoints.sqlite` is bind-mounted on `heimdall-worker` for LangGraph HITL resume. Create the empty file with `touch` before the first run — otherwise Docker may create a directory at that path. Checkpoints stay in a local SQLite file on purpose (not Postgres/Redis), so resume is not tied to a service the agent might restart.
 
-**Docker socket:** Compose mounts `/var/run/docker.sock`. Treat this like root-level control over the Docker daemon; use only on trusted hosts.
+**Docker socket:** Compose mounts `/var/run/docker.sock` on `heimdall-worker`. Treat this like root-level control over the Docker daemon; use only on trusted hosts.
 
 **Image target:** `HEIMDALL_IMAGE_TARGET=full` (default) includes local `sentence-transformers` for the local embedder and local cross-encoder. Set `slim` only with `EMBEDDER_TYPE=gigachat` or `EMBEDDER_TYPE=llamacpp`, and `CROSS_ENCODER_TYPE=llamacpp`; the slim image has no local models.
 
 **Build proxy:** Compose passes `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the `uv sync` build stages. Set them in the shell or project `.env` when the build host cannot reach PyPI directly.
 
-**HF cache:** `./data/hf` → `/data/hf` (`HF_HOME`). The `data/` tree is gitignored.
+**HF cache:** `./data/hf` → `/data/hf` (`HF_HOME`) on `heimdall-worker`. Knowledge (`./docs/knowledge`) is mounted there too. The `data/` tree is gitignored.
 
 ```bash
 docker compose up -d
@@ -149,7 +149,7 @@ If you leave the prompt with Ctrl+D, nothing is applied: the run stays interrupt
 
 ## Tests
 
-Unit tests and offline agent evals use fakes — no live GigaChat, Loki, Docker, or Postgres in default pytest. PR / `main` run lint, mypy, and pytest; images build on version tags.
+Unit tests and offline agent evals use fakes — no live GigaChat, Loki, Docker, or Postgres in default pytest. PR / `main` run lint, mypy, and pytest; images build on version tags. RAG retrieval evals (`make evals-rag`) need the local embedder and Postgres.
 
 ```bash
 make check
@@ -159,10 +159,11 @@ make check
 
 | Command | Purpose |
 | --- | --- |
-| `uv run python -m heimdall serve` | Long-running agent runtime |
-| `uv run celery -A heimdall.infrastructure.celery.app worker -l INFO -Q celery -c 1` | Ingest worker (needs Redis) |
+| `uv run python -m heimdall serve` | HTTP API: enqueue jobs and relay SSE (needs Redis) |
+| `uv run taskiq worker heimdall.infrastructure.taskiq.worker:build_worker --workers 1 --max-async-tasks 10` | Taskiq worker for ingest, ask, and resume (needs Redis) |
 | `uv run cli` | Client REPL on the host |
 | `docker compose up -d` | Start serve + worker |
 | `docker compose exec -it heimdall cli` | Client REPL inside the container |
 | `ingest` | Queue knowledge ingest (REPL; waits for chunk count) |
 | `make check` | Local lint, format check, mypy, pytest |
+| `make evals-rag` | RAG retrieval evals (local embedder + Postgres) |

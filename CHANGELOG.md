@@ -6,16 +6,25 @@
 
 - uv dependency group `embeddings` renamed to `transformers` (use `uv sync --group transformers`)
 - Docker image build target and tags `embeddings` renamed to `full` (`HEIMDALL_IMAGE_TARGET=full`, `ghcr.io/...:full`)
+- Embedder env vars renamed: `EMBEDDER` → `EMBEDDER_TYPE`, `LOCAL_EMBEDDER_MODEL` → `EMBEDDER_MODEL`; `GIGACHAT_EMBEDDER_MODEL` is gone (`EMBEDDER_TYPE=gigachat` uses `EMBEDDER_MODEL=Embeddings`)
+- Runbook `heimdall-calls` fences no longer run; put the same tool lines under `## Checks`
 - HITL resume moved to `POST /v1/resume/{run_id}` (was `/v1/runs/{run_id}/resume`) and answers with an SSE stream of the rest of the run instead of `204`
 - `POST /v1/ask` closes the stream at `hitl`; `report` for that run comes from the resume response
+- Celery is gone: ingest, ask, and resume run on a Redis-backed Taskiq worker (`uv run taskiq worker heimdall.infrastructure.taskiq.worker:build_worker --workers 1 --max-async-tasks 10`). Compose `heimdall-worker` uses the `taskiq` entrypoint. `serve` only enqueues jobs, so Redis and the worker are required for ask as well as ingest
+- Compose mounts the Docker socket, checkpoints, knowledge, and HF cache on `heimdall-worker` only; `serve` no longer loads models or talks to GigaChat/Postgres
+- pgvector table `heimdall` is created from the probed embedding length; startup fails when an existing `embedding` column has a different size (drop the table and re-ingest)
 
 ### Added
 
 - PGVector hybrid search (vector plus full-text) configured on store startup
 - HNSW index on stored embeddings via langchain-postgres hybrid search setup
 - Cross-encoder reranking after vector retrieval (`CROSS_ENCODER_TYPE` local or llamacpp)
-- llama.cpp OpenAI-compatible HTTP clients for embeddings (`/v1/embeddings`) and cross-encoders (`/v1/rerank`)
-- Structured serve and graph logging (retrieve `sources=`, preflight planned tools, classify `question_kind`, ask/run lifecycle)
+- llama.cpp OpenAI-compatible HTTP client for embeddings (`/v1/embeddings`, `EMBEDDER_TYPE=llamacpp`, `EMBEDDER_URL`)
+- llama.cpp Jina-compat HTTP client for cross-encoders (`/v1/rerank`, `CROSS_ENCODER_URL`)
+- Configurable embedder prefixes (`EMBEDDER_PREFIXES=e5` or `none`); changing prefixes requires re-ingest
+- RAG retrieval evals (`make evals-rag`) with hit@k, MRR, and search latency; agent contract evals moved under `evals/model`
+- Taskiq queue for ingest, ask, and resume, with SSE relay from the worker event feed
+- Structured serve, worker, and graph logging (retrieve `sources=`, preflight planned tools, classify `question_kind`, ask/run and ingest lifecycle, tool outcomes)
 
 ### Changed
 
@@ -25,10 +34,19 @@
 - `preflight` reads runbook `## Checks` sections instead of `heimdall-calls` fences
 - Ingest splits markdown on `#`, `##`, and `###`; chunk metadata keeps `h1`/`h2`/`h3`, and a new `#` heading closes the previous section
 - HITL continues from the LangGraph checkpoint instead of a waiting coroutine; leaving the confirm prompt no longer sends a decline
+- Fallback retrieve fetches 20 hybrid candidates, reranks them with the cross-encoder, and keeps 5; retrieve policy sits on `RerankRetriever` instead of the store
+- Cross-encoder or embedder failures during fallback search yield an empty document list
+- GigaChat chat and embeddings share one asyncio semaphore; concurrent asks are allowed while a run waits on HITL (`busy` is no longer emitted)
+- Agent graph is assembled asynchronously without `GraphDeps`
+- Vector store wrappers renamed from `LCInMemoryVectorStore` / `LCPGVectorStore` to `InMemoryVectorStore` / `PGVectorStore`
+- Settings split into CLI, serve, and worker; `serve` only needs Redis and the listen address
+- `langsmith` dropped from direct dependencies
 
 ### Fixed
 
 - Preflight warnings for a bad line or unknown tool include the runbook `source`
+- llama.cpp embed and rerank fail immediately when the sync bridge is called from the same event loop instead of deadlocking on `future.result()`
+- llama.cpp embed timeouts are wrapped as `HttpError`, and the embed timeout is 60s
 
 ## [0.7.0]
 
