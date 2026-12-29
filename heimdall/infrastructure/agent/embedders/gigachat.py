@@ -6,7 +6,7 @@ from langchain_gigachat import GigaChatEmbeddings
 from heimdall.application.exceptions import EmbeddingsUnavailable
 from heimdall.application.protocols import Logger
 
-from ...settings import Settings
+from ...settings import WorkerSettings
 
 
 class GigaChatEmbedder(Embeddings):
@@ -60,7 +60,7 @@ class GigaChatEmbedder(Embeddings):
 
 
 def build_giga_embedder(
-    settings: Settings, semaphore: asyncio.Semaphore, logger: Logger
+    settings: WorkerSettings, semaphore: asyncio.Semaphore, logger: Logger
 ) -> GigaChatEmbedder:
     embeddings = GigaChatEmbeddings(
         base_url=settings.gigachat_base_url,

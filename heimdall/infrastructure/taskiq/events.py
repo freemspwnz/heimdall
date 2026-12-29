@@ -2,12 +2,17 @@ from taskiq import TaskiqState
 
 from ..container import Container
 from ..loguru import get_logger
-from ..settings import Settings
+from ..settings import WorkerSettings
 
 
 async def worker_startup(state: TaskiqState) -> None:
-    settings = Settings()
-    logger = get_logger(settings)
+    settings = WorkerSettings()
+    secrets = [
+        settings.gigachat_credentials,
+        settings.postgres_dsn,
+        settings.redis_url,
+    ]
+    logger = get_logger(secrets=secrets, level=settings.log_level)
     cm = Container.open(settings, logger)
     container = await cm.__aenter__()
     state.cm = cm

@@ -4,7 +4,7 @@ from langchain_core.embeddings import Embeddings
 
 from heimdall.application.protocols import HttpClient, Logger
 
-from ...settings import Settings
+from ...settings import WorkerSettings
 from .gigachat import build_giga_embedder
 from .llamacpp import LlamaCppEmbeddings
 from .local import LocalEmbedder, load_sentence_transformer
@@ -12,7 +12,7 @@ from .prefixes import _embedder_prefixes
 
 
 def build_embeddings(
-    settings: Settings,
+    settings: WorkerSettings,
     semaphore: asyncio.Semaphore,
     http: HttpClient,
     logger: Logger,

@@ -11,7 +11,7 @@ from langgraph.prebuilt import ToolNode
 from heimdall.application.protocols import HttpClient, Logger, VectorStore
 
 from ...constants import RETRIEVE_FETCH_K, RETRIEVE_TOP_K
-from ...settings import Settings
+from ...settings import WorkerSettings
 from ..compressors import RerankCompressor
 from ..cross_encoders import build_cross_encoder
 from ..llms import build_gigachat
@@ -42,7 +42,7 @@ from .state import GraphState
 
 @asynccontextmanager
 async def build_graph(
-    settings: Settings,
+    settings: WorkerSettings,
     store: LCVectorStore,
     embeddings: Embeddings,
     semaphore: asyncio.Semaphore,

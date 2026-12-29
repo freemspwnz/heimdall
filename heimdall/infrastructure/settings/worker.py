@@ -1,13 +1,11 @@
-import os
 from pathlib import Path
 from typing import Literal, Self
 
-from dotenv import load_dotenv
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -39,9 +37,6 @@ class Settings(BaseSettings):
     cross_encoder_model: str = "BAAI/bge-reranker-v2-m3"
     cross_encoder_url: str = "http://127.0.0.1:9932"
 
-    heimdall_listen: str = "0.0.0.0:8080"
-    heimdall_url: str = "http://127.0.0.1:8080"
-
     log_level: str = "INFO"
 
     @model_validator(mode="after")
@@ -51,17 +46,6 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Embeddings model must start with 'Embeddings'")
         return self
-
-    @staticmethod
-    def resolve_heimdall_url() -> str:
-        """Client-side URL only — does not require GigaChat/Postgres credentials."""
-        load_dotenv()
-        return os.environ.get("HEIMDALL_URL", "http://127.0.0.1:8080")
-
-    @staticmethod
-    def parse_listen(listen: str) -> tuple[str, int]:
-        host, _, port_s = listen.rpartition(":")
-        return host, int(port_s)
 
     @field_validator("docker_host")
     @classmethod

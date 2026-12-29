@@ -2,7 +2,6 @@ from typing import Any, Self
 
 from loguru import logger
 
-from ..settings import Settings
 from .setup import setup_logging
 
 
@@ -72,10 +71,7 @@ class LoguruLogger:
         self._core.opt(depth=2, exception=exc_info).bind(**payload).log(level, message)
 
 
-def get_logger(settings: Settings) -> LoguruLogger:
+def get_logger(*, secrets: list[str], level: str = "INFO") -> LoguruLogger:
     """Factory for a typed logger instance."""
-    setup_logging(
-        [settings.gigachat_credentials, settings.postgres_dsn, settings.redis_url],
-        level=settings.log_level,
-    )
+    setup_logging(secrets, level=level)
     return LoguruLogger(logger)

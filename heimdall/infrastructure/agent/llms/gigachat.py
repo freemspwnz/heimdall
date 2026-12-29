@@ -10,7 +10,7 @@ from pydantic import ConfigDict, PrivateAttr
 
 from heimdall.application.protocols import Logger
 
-from ...settings import Settings
+from ...settings import WorkerSettings
 from .callback import ModelLogHandler
 
 
@@ -54,7 +54,7 @@ class GigaChatModel(GigaChat):
 
 
 def build_gigachat(
-    settings: Settings,
+    settings: WorkerSettings,
     semaphore: asyncio.Semaphore,
     logger: Logger,
 ) -> GigaChatModel:

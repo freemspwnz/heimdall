@@ -2,13 +2,13 @@ from langchain_core.cross_encoders import BaseCrossEncoder
 
 from heimdall.application.protocols import HttpClient, Logger
 
-from ...settings import Settings
+from ...settings import WorkerSettings
 from .llamacpp import LlamaCppCrossEncoder
 from .local import LocalCrossEncoder, load_cross_encoder
 
 
 def build_cross_encoder(
-    settings: Settings, http: HttpClient, logger: Logger
+    settings: WorkerSettings, http: HttpClient, logger: Logger
 ) -> BaseCrossEncoder:
     if settings.cross_encoder_type == "local":
         logger.debug(
